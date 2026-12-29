@@ -181,6 +181,8 @@
   const errorText=q=>Array.isArray(q.errors)&&q.errors.length?q.errors.map(x=>typeof x==='string'?x:String(x?.message||'Dữ liệu giỏ cần kiểm tra')).join(' · '):'';
   function cart(){
     const q=quote(),lines=q.lines||[];
+    const promo=state.promo,hasAvailableCoupon=!!promo&&promo.remainingOrders>0&&promo.remainingUnits>0&&promo.perCustomerUsed<1;
+    const couponHint=hasAvailableCoupon?'<p id="coupon-hint" class="muted">Mã ưu đãi hiện có: <strong>NHAMINH</strong> · Đơn từ 300.000 ₫</p>':'';
     if(!lines.length)return '<section class="section"><p class="section-kicker">GIỎ HÀNG</p><h1>Món gốm của bạn.</h1>'+empty('Giỏ đang trống','Chọn những món gốm bạn yêu cho ngôi nhà của mình.',link('Tiếp tục mua sắm',hash('catalog'),'primary'))+'</section>';
     const cartLines=lines.map(l=>{
       const x=variantBySku(l.sku),stock=l.status&&l.status!=='active'?0:Math.max(0,Math.min(20,Number(l.stock)||0));
@@ -190,7 +192,7 @@
     }).join('');
     return '<section class="section"><p class="section-kicker">GIỎ HÀNG</p><h1>Món gốm của bạn.</h1>'+
       '<div class="cart-layout"><div class="cart-lines">'+(q.valid===false&&errorText(q)?info(errorText(q),'warning'):'')+cartLines+
-      '<form id="coupon-form" class="panel coupon-form"><h2>Mã ưu đãi</h2><label class="field"><span class="sr-only">Mã ưu đãi</span><input name="code" autocomplete="off" value="'+esc(couponValue(q))+'" placeholder="NHAMINH"></label><button type="submit" class="btn btn-secondary">Áp dụng</button>'+(couponValue(q)?btn('Bỏ mã','remove-coupon','','ghost'):'')+'<p class="muted">'+esc(q.coupon_message||'Nhập mã NHAMINH để kiểm tra ưu đãi.')+'</p></form>'+link('Tiếp tục chọn gốm',hash('catalog'),'secondary')+'</div>'+
+      '<form id="coupon-form" class="panel coupon-form"><h2>Mã ưu đãi</h2><label class="field"><span class="sr-only">Mã ưu đãi</span><input name="code" autocomplete="off" value="'+esc(couponValue(q))+'" placeholder="Nhập mã giảm giá"'+(hasAvailableCoupon?' aria-describedby="coupon-hint"':'')+'></label><button type="submit" class="btn btn-secondary">Áp dụng</button>'+(couponValue(q)?btn('Bỏ mã','remove-coupon','','ghost'):'')+couponHint+(q.coupon_message?'<p class="muted">'+esc(q.coupon_message)+'</p>':'')+'</form>'+link('Tiếp tục chọn gốm',hash('catalog'),'secondary')+'</div>'+
       summary(q,q.valid!==false?link('Kiểm tra đơn hàng',hash('checkout'),'primary'):info('Điều chỉnh giỏ để tiếp tục.','warning'))+'</div></section>';
   }
   function checkout(){
@@ -254,7 +256,7 @@
       case 'qty-minus':updateQty(Number($('product-qty')?.value)-1);break;
       case 'qty-plus':updateQty(Number($('product-qty')?.value)+1);break;
       case 'remove-cart':{const sku=b.dataset.sku,name=itemName(sku);confirm({title:'Bỏ món khỏi giỏ?',message:'Bỏ '+name+' khỏi giỏ hàng?',label:'Xác nhận bỏ món',danger:true,action:()=>{getApi().removeFromCart(sku);render();toast('Đã bỏ '+name+' khỏi giỏ.');}});break;}
-      case 'remove-coupon':run(()=>getApi().applyCoupon(''),'Đã bỏ mã ưu đãi.');break;
+      case 'remove-coupon':if(run(()=>getApi().applyCoupon(''),'Đã bỏ mã ưu đãi.'))$('coupon-form')?.elements.code?.focus({preventScroll:true});break;
       case 'place-order':{
         const current=quote(),rev=Number(b.dataset.revision);if(current.revision!==rev){render();toast('Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt thử.','warning');break;}
         if(current.valid===false){toast(errorText(current)||'Giỏ chưa hợp lệ.','error');break;}
@@ -284,7 +286,11 @@
     else if(form.id==='add-product'){e.preventDefault();addCart(data.sku,Number(data.qty));}
     else if(form.id==='coupon-form'){
       e.preventDefault();
-      run(()=>getApi().applyCoupon(String(data.code||'').trim()),()=>{const q=quote();return q.coupon_message||(couponValue(q)?'Đã áp dụng mã ưu đãi.':'Đã bỏ mã ưu đãi.');},()=>{const q=quote();return couponValue(q)&&q.campaign_id!=='nhaminh'?'warning':'success';});
+      const code=String(data.code||'').trim(),fromInput=document.activeElement===form.elements.code;
+      if(!code){toast('Nhập mã giảm giá trước khi áp dụng.','warning');form.elements.code?.focus({preventScroll:true});return;}
+      if(run(()=>getApi().applyCoupon(code),()=>{const q=quote();return q.coupon_message||'Đã áp dụng mã ưu đãi.';},()=>{const q=quote();return couponValue(q)&&q.campaign_id!=='nhaminh'?'warning':'success';})){
+        const fresh=$('coupon-form');(fromInput?fresh?.elements.code:fresh?.querySelector('button[type="submit"]'))?.focus({preventScroll:true});
+      }
     }
   });
   if($('header-search'))$('header-search').hidden=false;

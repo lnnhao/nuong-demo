@@ -58,7 +58,7 @@
   function updateHeader(){
     const count=(state.cart||[]).reduce((n,x)=>n+(Number(x.qty)||0),0);
     if($('cart-count'))$('cart-count').textContent=count;
-    const cartLink=document.querySelector('a[href="#cart"]');if(cartLink)cartLink.setAttribute('aria-label','Giỏ hàng '+count+' sản phẩm');
+    const cartLink=document.querySelector('a[href="#cart"]');if(cartLink)cartLink.removeAttribute('aria-label');
     const input=$('header-search-input');if(input&&route.page==='catalog')input.value=route.params.get('q')||'';
     else if(input&&route.page==='home')input.value='';
     document.querySelectorAll('#site-header a[href^="#"]').forEach(a=>{const active=a.getAttribute('href')==='#'+route.page;if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});

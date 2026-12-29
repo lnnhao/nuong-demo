@@ -10,6 +10,7 @@
   <script defer src="./demo-data.js"></script>
   <script defer src="./admin.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./ambient.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#app">Bỏ qua điều hướng</a>
@@ -22,6 +23,10 @@
       <label for="header-search-input" class="sr-only">Tìm sản phẩm</label><input id="header-search-input" name="q" type="search" placeholder="Tìm gốm…" autocomplete="off"><button type="submit" aria-label="Tìm kiếm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 4.8 4.8"/></svg></button>
     </form>
     <div class="header-actions">
+      <button type="button" id="ambient-toggle" class="ambient-toggle" aria-pressed="false" data-state="off" title="Bật nhạc nền" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="ambient-wave" d="M16.5 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/><path class="ambient-slash" d="M3 3l18 18"/></svg>
+        <span class="sr-only">Nhạc nền</span>
+      </button>
       <a class="header-cart" href="#cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Giỏ hàng</span><b id="cart-count">0</b></a>
       <a class="admin-entry" href="#admin" aria-label="Trang quản trị mô phỏng"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Quản trị</span></a>
     </div>
@@ -36,8 +41,10 @@
     <div><strong>Khám phá</strong><nav aria-label="Liên kết cuối trang"><a href="#catalog">Bộ sưu tập</a><a href="#cart">Giỏ hàng</a><a href="#orders">Đơn hàng</a></nav></div>
     <div><strong>Góc trình diễn</strong><nav aria-label="Quản lý và nguồn tư liệu"><a href="#admin">Quản trị cửa hàng</a><a href="./TU-LIEU.md" target="_blank" rel="noopener">Nguồn hình ảnh & font</a></nav></div>
   </div>
-  <div class="footer-bottom shell"><span>© 2026 NƯƠNG · Mẫu website thương mại điện tử</span><span>Ảnh minh họa · Dữ liệu thử lưu trên trình duyệt</span></div>
+  <div class="footer-bottom shell"><span>© 2026 NƯƠNG · Mẫu website thương mại điện tử</span><span>Ảnh minh họa · Dữ liệu thử lưu trên trình duyệt</span><span class="ambient-credit">Nhạc nền: <a href="./NGUON-NHAC.md">The Entertainer · Scott Joplin, IE (2007)</a></span></div>
 </footer>
+<audio id="ambient-audio" preload="none" loop data-src="./assets/audio/nuong-ambient.mp3" hidden></audio>
+<div id="ambient-status" class="sr-only" role="status" aria-live="polite"></div>
 <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 <dialog id="modal-dialog" class="modal-dialog" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">Xác nhận</h2><button id="modal-close" class="icon-btn modal-close" type="button" aria-label="Đóng hộp thoại">×</button></div><div id="modal-body" class="modal-body"></div></dialog>
 </body>

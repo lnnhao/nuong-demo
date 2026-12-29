@@ -3,31 +3,44 @@
   const button=document.getElementById('ambient-toggle');
   const audio=document.getElementById('ambient-audio');
   const live=document.getElementById('ambient-status');
+  const displayText=document.getElementById('ambient-display');
+  const wave=button?.querySelector('.ambient-wave'),slash=button?.querySelector('.ambient-slash');
   const stack=document.getElementById('toast-stack');
   if(!button||!audio||!live)return;
   const inAdmin=()=>/^#admin(?:[/?]|$)/i.test(location.hash);
-  let wanted=false, seq=0, admin=inAdmin(), display='off';
-  audio.loop=true; audio.volume=.2;
+  let wanted=false, seq=0, admin=inAdmin(), display='off', manualPlayNotice=false;
+  const TARGET_VOLUME=.25;
+  audio.loop=true; audio.volume=TARGET_VOLUME;
 
   function show(state,announce=false){
     display=state;
+    if(displayText)displayText.textContent=state==='on'?'Bật':state==='pending'?'Chờ':'Tắt';
+    // SVG presentation is explicit as well as CSS, so cached styles cannot hide the state change.
+    for(const [part,hide] of [[wave,state==='off'],[slash,state!=='off']]){if(part){part.toggleAttribute('hidden',hide);part.style.display=hide?'none':'';}}
     button.dataset.state=state;
     button.setAttribute('aria-pressed',String(state==='on'||state==='pending'));
     button.title=state==='off'?'Bật nhạc nền':state==='pending'?'Đang tải nhạc nền — bấm để tắt':'Tắt nhạc nền';
-    if(announce)live.textContent=state==='on'?'Nhạc nền đã bật.':state==='pending'?'Đang mở nhạc nền.':'Nhạc nền đã tắt.';
+    if(announce)live.textContent=state==='on'?'Nhạc nền đang phát.':state==='pending'?'Đang mở nhạc nền.':'Nhạc nền đã tắt.';
+    if(state==='on'&&manualPlayNotice){manualPlayNotice=false;visibleNotice('Nhạc nền đang phát.','success');}
   }
-  function visibleError(message){
-    live.textContent=message;
+  function visibleNotice(message,type='info'){
     if(!stack)return;
-    stack.querySelector('[data-ambient-error]')?.remove();
+    stack.querySelector('[data-ambient-notice]')?.remove();
     const item=document.createElement('div');
-    item.className='toast toast-warning'; item.dataset.ambientError='1'; item.setAttribute('role','alert');
+    item.className='toast toast-'+type; item.dataset.ambientNotice='1';
+    if(type==='warning')item.dataset.ambientError='1';
+    item.setAttribute('role',type==='warning'?'alert':'status');
     const text=document.createElement('span');text.textContent=message;item.append(text);
     const close=document.createElement('button');close.type='button';close.className='toast-close';close.textContent='×';close.setAttribute('aria-label','Đóng thông báo');close.addEventListener('click',()=>item.remove());item.append(close);
     stack.append(item);
+    if(type!=='warning')setTimeout(()=>item.remove(),4500);
+  }
+  function visibleError(message){
+    live.textContent=message;
+    visibleNotice(message,'warning');
   }
   function pause(clearIntent=false,announce=false){
-    ++seq;
+    ++seq;manualPlayNotice=false;
     if(clearIntent)wanted=false;
     audio.pause();
     show('off',announce);
@@ -46,7 +59,7 @@
       // Do not attach the source before a visitor explicitly opts in.
       audio.loop=true;
     }
-    audio.volume=.2;
+    audio.volume=TARGET_VOLUME;
     try{
       const attempt=audio.play();
       Promise.resolve(attempt).then(()=>{
@@ -64,9 +77,9 @@
   }
   button.addEventListener('click',()=>{
     if(inAdmin())return;
-    stack?.querySelector('[data-ambient-error]')?.remove();
-    if(wanted||display==='pending'||!audio.paused){pause(true,true);return;}
-    wanted=true;start();
+    stack?.querySelector('[data-ambient-notice]')?.remove();
+    if(wanted||display==='pending'||!audio.paused){pause(true,true);visibleNotice('Đã tắt nhạc nền.');return;}
+    wanted=true;manualPlayNotice=true;start();
   });
   audio.addEventListener('playing',()=>{
     if(!wanted||inAdmin()){audio.pause();return;}
@@ -85,7 +98,7 @@
   function syncRoute(){
     const next=inAdmin(),previous=admin;admin=next;
     button.hidden=admin;
-    if(admin){pause(false,false);live.textContent='';stack?.querySelector('[data-ambient-error]')?.remove();return;}
+    if(admin){pause(false,false);live.textContent='';stack?.querySelector('[data-ambient-notice]')?.remove();return;}
     if(previous&&wanted)start();
   }
   window.addEventListener('hashchange',syncRoute);

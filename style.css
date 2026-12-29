@@ -74,3 +74,15 @@ input,select,textarea{display:block;width:100%;min-width:0;min-height:44px;paddi
 .footer-bottom{flex-wrap:wrap}
 @media(max-width:760px){.ambient-toggle{border-radius:50%;width:44px;min-width:44px;flex-basis:44px}.ambient-credit a{min-height:44px;display:inline-flex;align-items:center}.header-actions{gap:7px}}
 @media(max-width:359px){.header-actions{gap:5px}.header-actions .admin-entry{padding-left:6px}}
+
+/* XW-040: explicit music state at every width, including cached-icon fallback. */
+.ambient-toggle{grid-template-rows:18px auto;align-content:center;gap:2px;border-radius:8px;background:#f6f2e8}
+.ambient-toggle svg{width:18px;height:18px}
+.ambient-indicator{font-size:10px;font-weight:700;line-height:1;white-space:nowrap}
+.ambient-caption{display:none}
+.ambient-toggle[data-state="off"]{color:#59604d;border-color:#c0c4b4;background:#f6f2e8}
+.ambient-toggle[data-state="pending"]{color:#775c27;border-color:#a88a52;background:#fff4d8}
+.ambient-toggle[data-state="on"]{color:#fff;border-color:#485f3e;background:#485f3e}
+.ambient-toggle[data-state="on"]:hover{background:#3d5135;color:#fff}
+@media(min-width:1101px){.ambient-toggle{width:89px;flex-basis:89px;grid-template-rows:1fr;grid-template-columns:18px auto;gap:5px;padding:0 8px}.ambient-caption{display:inline}}
+@media(max-width:760px){.ambient-toggle{border-radius:8px}}

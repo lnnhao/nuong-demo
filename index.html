@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="NƯƠNG — Bản trình diễn quy trình mua bán và quản lý cửa hàng gốm, dữ liệu mô phỏng.">
+  <title>NƯƠNG | Gốm đời thường</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./demo-data.js"></script>
+  <script defer src="./admin.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#app">Bỏ qua điều hướng</a>
+<div class="demo-bar"><span>Bản trình diễn · Dữ liệu mô phỏng</span><span>Không thu tiền hoặc giao hàng</span></div>
+<header id="site-header" class="site-header">
+  <div class="header-main shell">
+    <a class="wordmark" href="#home">NƯƠNG<span>GỐM / ĐỜI THƯỜNG</span></a>
+    <nav class="main-nav" aria-label="Điều hướng cửa hàng"><a href="#home">Trang chủ</a><a href="#catalog">Bộ sưu tập</a><a href="#orders">Đơn hàng</a></nav>
+    <form id="header-search" class="header-search" action="#catalog" method="get" role="search" hidden>
+      <label for="header-search-input" class="sr-only">Tìm sản phẩm</label><input id="header-search-input" name="q" type="search" placeholder="Tìm gốm…" autocomplete="off"><button type="submit" aria-label="Tìm kiếm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 4.8 4.8"/></svg></button>
+    </form>
+    <div class="header-actions">
+      <a class="header-cart" href="#cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Giỏ hàng</span><b id="cart-count">0</b></a>
+      <a class="admin-entry" href="#admin" aria-label="Trang quản trị mô phỏng"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Quản trị</span></a>
+    </div>
+  </div>
+</header>
+<main id="app" class="app-main" tabindex="-1" aria-label="Nội dung chính">
+  <div class="shell initial-loading"><span class="eyebrow">GỐM CHO NGÀY THƯỜNG</span><h1>Gốm cho nhà mình.</h1><p>Đang mở bộ sưu tập…</p><noscript><p class="inline-notice">Bản trình diễn cần JavaScript để tương tác. Vui lòng bật JavaScript rồi tải lại.</p></noscript></div>
+</main>
+<footer class="site-footer">
+  <div class="footer-grid shell">
+    <div><a class="wordmark footer-brand" href="#home">NƯƠNG<span>GỐM / ĐỜI THƯỜNG</span></a><p>Gốm cho bữa cơm, chén trà<br>và những góc nhà.</p></div>
+    <div><strong>Khám phá</strong><nav aria-label="Liên kết cuối trang"><a href="#catalog">Bộ sưu tập</a><a href="#cart">Giỏ hàng</a><a href="#orders">Đơn hàng</a></nav></div>
+    <div><strong>Góc trình diễn</strong><nav aria-label="Quản lý và nguồn tư liệu"><a href="#admin">Quản trị cửa hàng</a><a href="./TU-LIEU.md" target="_blank" rel="noopener">Nguồn hình ảnh & font</a></nav></div>
+  </div>
+  <div class="footer-bottom shell"><span>© 2026 NƯƠNG · Mẫu website thương mại điện tử</span><span>Ảnh minh họa · Dữ liệu thử lưu trên trình duyệt</span></div>
+</footer>
+<div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+<dialog id="modal-dialog" class="modal-dialog" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">Xác nhận</h2><button id="modal-close" class="icon-btn modal-close" type="button" aria-label="Đóng hộp thoại">×</button></div><div id="modal-body" class="modal-body"></div></dialog>
+</body>
+</html>

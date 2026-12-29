@@ -86,3 +86,7 @@ input,select,textarea{display:block;width:100%;min-width:0;min-height:44px;paddi
 .ambient-toggle[data-state="on"]:hover{background:#3d5135;color:#fff}
 @media(min-width:1101px){.ambient-toggle{width:89px;flex-basis:89px;grid-template-rows:1fr;grid-template-columns:18px auto;gap:5px;padding:0 8px}.ambient-caption{display:inline}}
 @media(max-width:760px){.ambient-toggle{border-radius:8px}}
+
+/* One concise preview indicator, no repeating technical disclosure on the storefront. */
+.experience-link{display:inline-flex;align-items:center;min-height:24px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+@media(max-width:760px){.experience-link{min-height:44px}}

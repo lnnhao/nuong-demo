@@ -25,4 +25,4 @@
 ## Font
 Noto Serif và Be Vietnam Pro: SIL Open Font License 1.1, bản cục bộ và giấy phép tại assets/fonts; nguồn [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif) và [Be Vietnam Pro](https://fonts.google.com/specimen/Be+Vietnam+Pro).
 
-Bản WebDemo chỉ dùng ảnh và font cục bộ nêu trên, không có nhạc hay video.
+Ảnh là tư liệu tham khảo kiểu dáng; không phải ảnh chụp chính xác từng SKU/màu men của cửa hàng thật. Bản WebDemo dùng ảnh, font cục bộ và một bản nhạc được ghi nguồn tại NGUON-NHAC.md, không dùng video.

@@ -6,10 +6,10 @@
   const same=(a,b)=>String(a??'')===String(b??'');
   const money=x=>Number.isFinite(Number(x))?new Intl.NumberFormat('vi-VN').format(Number(x))+' ₫':'—';
   const fmtDate=x=>{try{return new Intl.DateTimeFormat('vi-VN',{dateStyle:'medium',timeStyle:'short'}).format(new Date(x))}catch{return String(x??'—')}};
-  const getApi=()=>{if(!window.NuongDemo?.getState)throw new Error('Bộ dữ liệu mẫu chưa tải được. Vui lòng tải lại trang.');return window.NuongDemo;};
+  const getApi=()=>{if(!window.NuongDemo?.getState)throw new Error('Chưa tải được bộ sưu tập. Vui lòng tải lại trang.');return window.NuongDemo;};
   let state={}, route={page:'home',params:new URLSearchParams()}, slide=0,slideTimer=0,autoSlide=!matchMedia('(prefers-reduced-motion: reduce)').matches,busy=false,modalAction=null;
   let activeImage=0,productQty=1, productKey='', modalReturn=null, cartFilter='';
-  const deliveryLabels={pickup:'Nhận tại cửa hàng',local:'Giao nội thành (mô phỏng)',regional:'Giao ngoại vùng (mô phỏng)'};
+  const deliveryLabels={pickup:'Nhận tại cửa hàng',local:'Giao nội thành',regional:'Giao ngoại vùng'};
   const statusLabels={reserved:'Đã tiếp nhận',packing:'Đang chuẩn bị',ready:'Sẵn sàng giao',cancelled:'Đã hủy'};
   const payLabels={unpaid:'Chưa thanh toán'};
   const reloadState=()=>state=getApi().getState();
@@ -48,9 +48,21 @@
   const empty=(title,copy,action='')=>'<div class="empty-state"><h2>'+esc(title)+'</h2><p>'+esc(copy)+'</p>'+action+'</div>';
   const section=(kicker,title,action='')=>'<div class="section-head"><div><p class="section-kicker">'+esc(kicker)+'</p><h2>'+esc(title)+'</h2></div>'+action+'</div>';
   const badge=status=>'<span class="badge badge-'+esc(status||'neutral')+'">'+esc(statusLabels[status]||status||'')+'</span>';
+  const toastScope=page=>page==='admin'?'admin':'storefront';
+  function clearOtherScope(nextScope){
+    if(!toastStack)return;
+    toastStack.querySelectorAll('[data-nuong-scope]').forEach(item=>{
+      if(item.dataset.nuongScope!==nextScope)item.remove();
+    });
+  }
   function toast(message,type='success'){
     if(!message||!toastStack)return;
-    const item=document.createElement('div');item.className='toast toast-'+type;item.setAttribute('role',type==='warning'||type==='error'?'alert':'status');
+    const scope=toastScope(route.page);
+    // Deduplicate repeated messages within the same workspace, not unrelated warnings.
+    toastStack.querySelectorAll('[data-nuong-scope]').forEach(item=>{
+      if(item.dataset.nuongScope===scope&&item.dataset.nuongType===type&&item.firstElementChild?.textContent===String(message))item.remove();
+    });
+    const item=document.createElement('div');item.className='toast toast-'+type;item.dataset.nuongScope=scope;item.dataset.nuongType=type;item.setAttribute('role',type==='warning'||type==='error'?'alert':'status');
     const text=document.createElement('span');text.textContent=message;item.append(text);
     const close=document.createElement('button');close.type='button';close.className='toast-close';close.textContent='×';close.setAttribute('aria-label','Đóng thông báo');close.addEventListener('click',()=>item.remove());item.append(close);toastStack.append(item);
     if(type==='success'||type==='info')setTimeout(()=>item.remove(),8000);
@@ -157,7 +169,7 @@
       '<div class="variant-list"><h2>Chọn màu men</h2>'+variants(p).map(x=>'<button type="button" class="variant-btn'+(same(x.sku,v.sku)?' active':'')+'" data-action="variant" data-sku="'+esc(x.sku)+'" aria-pressed="'+String(same(x.sku,v.sku))+'"><span class="swatch" aria-hidden="true" style="background:'+safeColor(x.color)+'"></span>'+esc(x.label)+(Number(x.stock)<=0?' · Hết hàng':'')+'</button>').join('')+'</div>'+
       '<form id="add-product" class="product-actions"><input type="hidden" name="sku" value="'+esc(v.sku)+'"><label class="field"><span>Số lượng</span><div class="qty-control"><button type="button" data-action="qty-minus" aria-label="Giảm số lượng"'+(stock<=0?' disabled':'')+'>−</button><input name="qty" id="product-qty" type="number" min="1" max="'+Math.max(1,stock)+'" value="'+productQty+'" required'+(stock<=0?' disabled':'')+'><button type="button" data-action="qty-plus" aria-label="Tăng số lượng"'+(stock<=0?' disabled':'')+'>+</button></div></label><button class="btn btn-primary" type="submit"'+(stock<=0?' disabled':'')+'>'+(stock>0?'Thêm vào giỏ':'Hết hàng')+'</button></form>'+
       '<p class="stock-note">'+(stock>0?'Còn '+stock+' sản phẩm màu men này.':'Màu men này hiện đã hết hàng.')+'</p><dl class="detail-grid"><div><dt>Dáng gốm</dt><dd>'+esc(p.shape||'—')+'</dd></div><div><dt>Kích thước</dt><dd>'+esc(p.measure||'—')+'</dd></div></dl>'+
-      '<p class="muted">Ảnh minh họa kiểu dáng. Màu men được hiển thị riêng theo lựa chọn.</p></div></div></section>';
+      '<p class="muted">Ảnh thể hiện kiểu dáng chung; xem màu men theo lựa chọn.</p></div></div></section>';
   }
   function safeColor(x){return /^#[0-9a-f]{3,8}$/i.test(String(x))?String(x):'#b8aa91';}
   function quote(){return getApi().quote();}
@@ -178,49 +190,52 @@
     }).join('');
     return '<section class="section"><p class="section-kicker">GIỎ HÀNG</p><h1>Món gốm của bạn.</h1>'+
       '<div class="cart-layout"><div class="cart-lines">'+(q.valid===false&&errorText(q)?info(errorText(q),'warning'):'')+cartLines+
-      '<form id="coupon-form" class="panel coupon-form"><h2>Mã ưu đãi</h2><label class="field"><span class="sr-only">Mã ưu đãi</span><input name="code" autocomplete="off" value="'+esc(couponValue(q))+'" placeholder="NHAMINH"></label><button type="submit" class="btn btn-secondary">Áp dụng</button>'+(couponValue(q)?btn('Bỏ mã','remove-coupon','','ghost'):'')+'<p class="muted">'+esc(q.coupon_message||'Nhập mã NHAMINH để xem ưu đãi mẫu.')+'</p></form>'+link('Tiếp tục chọn gốm',hash('catalog'),'secondary')+'</div>'+
+      '<form id="coupon-form" class="panel coupon-form"><h2>Mã ưu đãi</h2><label class="field"><span class="sr-only">Mã ưu đãi</span><input name="code" autocomplete="off" value="'+esc(couponValue(q))+'" placeholder="NHAMINH"></label><button type="submit" class="btn btn-secondary">Áp dụng</button>'+(couponValue(q)?btn('Bỏ mã','remove-coupon','','ghost'):'')+'<p class="muted">'+esc(q.coupon_message||'Nhập mã NHAMINH để kiểm tra ưu đãi.')+'</p></form>'+link('Tiếp tục chọn gốm',hash('catalog'),'secondary')+'</div>'+
       summary(q,q.valid!==false?link('Kiểm tra đơn hàng',hash('checkout'),'primary'):info('Điều chỉnh giỏ để tiếp tục.','warning'))+'</div></section>';
   }
   function checkout(){
     const q=quote();if(!(q.lines||[]).length)return '<section class="section">'+empty('Giỏ đang trống','Thêm món gốm trước khi kiểm tra đơn hàng.',link('Xem sản phẩm',hash('catalog'),'primary'))+'</section>';
     const delivery=state.delivery||q.delivery||'local',deliveryVal=typeof delivery==='string'?delivery:delivery.id;
-    const deliveryItems=[['pickup','Nhận tại cửa hàng','Không thu phí giao nhận'],['local','Giao nội thành','30.000 ₫ theo quy tắc mẫu'],['regional','Giao ngoại vùng','45.000 ₫ theo quy tắc mẫu']];
+    const deliveryItems=[['pickup','Nhận tại cửa hàng','Không thu phí giao nhận'],['local','Giao nội thành','30.000 ₫ · Miễn phí từ 500.000 ₫'],['regional','Giao ngoại vùng','45.000 ₫ · Miễn phí từ 500.000 ₫']];
     return '<section class="section"><p class="section-kicker">XÁC NHẬN ĐƠN HÀNG</p><h1>Kiểm tra món gốm.</h1>'+
-      '<div class="checkout-layout"><div><section class="panel"><h2>Hình thức nhận hàng</h2><p class="muted">Chỉ chọn khu vực mẫu, không nhập thông tin cá nhân.</p><div class="delivery-options">'+deliveryItems.map(([id,title,desc])=>'<label class="delivery-option"><input type="radio" name="delivery" value="'+id+'"'+(same(deliveryVal,id)?' checked':'')+'><span><strong>'+title+'</strong><small>'+desc+'</small></span></label>').join('')+'</div></section>'+
-      '<section class="panel"><h2>Phương thức thanh toán</h2><p><strong>Thanh toán khi nhận hàng (COD) · mô phỏng</strong></p><p class="muted">Không thu tiền, không cổng thanh toán và không phát sinh giao dịch thật.</p></section>'+
+      '<div class="checkout-layout"><div><section class="panel"><h2>Hình thức nhận hàng</h2><p class="muted">Chọn cách nhận hàng phù hợp.</p><div class="delivery-options">'+deliveryItems.map(([id,title,desc])=>'<label class="delivery-option"><input type="radio" name="delivery" value="'+id+'"'+(same(deliveryVal,id)?' checked':'')+'><span><strong>'+title+'</strong><small>'+desc+'</small></span></label>').join('')+'</div></section>'+
+      '<section class="panel"><h2>Phương thức thanh toán</h2><p><strong>Thanh toán khi nhận hàng (COD)</strong></p></section>'+
       '<section class="panel"><h2>Món gốm trong đơn</h2>'+q.lines.map(l=>'<div class="summary-row"><span>'+esc(l.name)+' · '+esc(l.label)+' × '+esc(l.qty)+'</span><strong>'+money(l.total)+'</strong></div>').join('')+link('Sửa giỏ hàng',hash('cart'),'secondary')+'</section></div>'+
-      summary(q,(q.valid!==false?btn('Xác nhận đặt thử','place-order','data-revision="'+esc(q.revision)+'"','primary'):info(errorText(q)||'Giỏ hàng chưa hợp lệ. Quay về giỏ để điều chỉnh.','warning'))+'<p class="muted">Đơn mẫu chỉ lưu trong trình duyệt này.</p>')+'</div></section>';
+      summary(q,(q.valid!==false?btn('Xác nhận đặt thử','place-order','data-revision="'+esc(q.revision)+'"','primary'):info(errorText(q)||'Giỏ hàng chưa hợp lệ. Quay về giỏ để điều chỉnh.','warning'))+'<p class="muted">Bản trải nghiệm: không thu tiền hoặc giao hàng thật.</p>')+'</div></section>';
   }
   const orderHref=o=>hash('receipt/'+encodeURIComponent(o.id));
   function orderList(){
     const list=[...orders()].sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')));
-    return '<section class="section"><p class="section-kicker">ĐƠN HÀNG CỦA TÔI</p><h1>Theo dõi món gốm.</h1><p class="muted">Đơn mẫu được lưu riêng trong trình duyệt này.</p>'+
-      (list.length?'<div class="order-list">'+list.map(o=>'<article class="order-card panel"><div class="section-head"><div><h2>#'+esc(o.id)+'</h2><p class="muted">'+esc(fmtDate(o.created))+'</p></div>'+badge(o.status)+'</div><p>'+esc((o.lines||[]).map(x=>x.name+' × '+x.qty).join(' · '))+'</p><div class="summary-row"><span>'+esc(payLabels[o.payment]||'Chưa thanh toán')+'</span><strong>'+money(o.total)+'</strong></div>'+link('Xem đơn hàng',orderHref(o),'secondary')+'</article>').join('')+'</div>':empty('Bạn chưa có đơn mẫu','Thực hiện một đơn thử để xem cách theo dõi.',link('Mua sắm',hash('catalog'),'primary')))+'</section>';
+    return '<section class="section"><p class="section-kicker">ĐƠN HÀNG CỦA TÔI</p><h1>Theo dõi món gốm.</h1><p class="muted">Xem lại những món gốm đã chọn.</p>'+
+      (list.length?'<div class="order-list">'+list.map(o=>'<article class="order-card panel"><div class="section-head"><div><h2>#'+esc(o.id)+'</h2><p class="muted">'+esc(fmtDate(o.created))+'</p></div>'+badge(o.status)+'</div><p>'+esc((o.lines||[]).map(x=>x.name+' × '+x.qty).join(' · '))+'</p><div class="summary-row"><span>'+esc(payLabels[o.payment]||'Chưa thanh toán')+'</span><strong>'+money(o.total)+'</strong></div>'+link('Xem đơn hàng',orderHref(o),'secondary')+'</article>').join('')+'</div>':empty('Bạn chưa có đơn hàng','Chọn món gốm bạn thích để tiếp tục.',link('Mua sắm',hash('catalog'),'primary')))+'</section>';
   }
   function receipt(){
-    const o=orders().find(x=>same(x.id,route.id));if(!o)return '<section class="section">'+empty('Không tìm thấy đơn mẫu','Đơn được lưu theo trình duyệt tạo đơn.',link('Đơn hàng của tôi',hash('orders')))+'</section>';
+    const o=orders().find(x=>same(x.id,route.id));if(!o)return '<section class="section">'+empty('Không tìm thấy đơn hàng','Mở lại đơn bằng trình duyệt đã tạo đơn.',link('Đơn hàng của tôi',hash('orders')))+'</section>';
     const steps=['reserved','packing','ready'], index=steps.indexOf(o.status);
-    return '<section class="section"><p class="section-kicker">BIÊN NHẬN ĐƠN MẪU</p><h1>Đơn #'+esc(o.id)+'</h1><div class="receipt-layout checkout-layout"><div class="receipt-card panel"><div class="section-head"><div><h2>Trạng thái đơn</h2><p class="muted">'+esc(fmtDate(o.created))+'</p></div>'+badge(o.status)+'</div>'+
-      (o.status==='cancelled'?info('Đơn mẫu đã được hủy.','warning'):'<ol class="status-list">'+steps.map((s,i)=>'<li class="status-item'+(i<=index?' complete':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+statusLabels[s]+'</li>').join('')+'</ol>')+
-      '<p class="muted">'+esc(deliveryLabels[o.delivery]||o.delivery)+'</p><p><strong>'+esc(payLabels[o.payment]||'Chưa thanh toán')+'</strong> · COD mô phỏng</p>'+
+    return '<section class="section"><p class="section-kicker">BIÊN NHẬN</p><h1>Đơn #'+esc(o.id)+'</h1><div class="receipt-layout checkout-layout"><div class="receipt-card panel"><div class="section-head"><div><h2>Trạng thái đơn</h2><p class="muted">'+esc(fmtDate(o.created))+'</p></div>'+badge(o.status)+'</div>'+
+      (o.status==='cancelled'?info('Đơn đã được hủy.','warning'):'<ol class="status-list">'+steps.map((s,i)=>'<li class="status-item'+(i<=index?' complete':'')+'"><span>'+String(i+1).padStart(2,'0')+'</span>'+statusLabels[s]+'</li>').join('')+'</ol>')+
+      '<p class="muted">'+esc(deliveryLabels[o.delivery]||o.delivery)+'</p><p><strong>'+esc(payLabels[o.payment]||'Chưa thanh toán')+'</strong> · COD</p>'+
       '<div class="form-actions">'+btn('Cập nhật trạng thái','refresh-order','','secondary')+link('Đơn hàng của tôi',hash('orders'),'ghost')+'</div><h2>Chi tiết món gốm</h2>'+(o.lines||[]).map(l=>'<div class="summary-row"><span>'+esc(l.name)+' · '+esc(l.label)+' × '+esc(l.qty)+'</span><strong>'+money(l.total)+'</strong></div>').join('')+'</div>'+
-      summary(o,'<p class="muted">Biên nhận mẫu không có giá trị thanh toán.</p>'+link('Tiếp tục chọn gốm',hash('catalog'),'primary'))+'</div></section>';
+      summary(o,'<p class="muted">Đơn trải nghiệm · Không thu tiền hoặc giao hàng thật.</p>'+link('Tiếp tục chọn gốm',hash('catalog'),'primary'))+'</div></section>';
   }
   function guide(){
-    return '<section class="section"><p class="section-kicker">NƯƠNG · HƯỚNG DẪN</p><h1>Chọn gốm dễ hơn.</h1><div class="panel"><details name="guide" open><summary>Chọn màu men thế nào?</summary><p>Chọn màu men ở trang chi tiết sản phẩm. Mỗi màu men có giá và tồn kho riêng.</p></details><details name="guide"><summary>Xem lại đơn ở đâu?</summary><p>Vào Đơn hàng của tôi bằng trình duyệt đã tạo đơn.</p></details><details name="guide"><summary>Bản trải nghiệm là gì?</summary><p>Toàn bộ giỏ, đơn và dữ liệu mẫu chỉ lưu trên trình duyệt này. Không nhập thông tin thật, không thu tiền hoặc giao hàng thật.</p></details></div>'+link('Khám phá gốm',hash('catalog'),'primary')+'</section>';
+    return '<section class="section"><p class="section-kicker">NƯƠNG · HƯỚNG DẪN</p><h1>Chọn gốm dễ hơn.</h1><div class="panel"><details name="guide" open><summary>Chọn màu men thế nào?</summary><p>Chọn màu men ở trang chi tiết sản phẩm. Mỗi màu men có giá và tồn kho riêng.</p></details><details name="guide"><summary>Xem lại đơn ở đâu?</summary><p>Vào Đơn hàng của tôi bằng trình duyệt đã tạo đơn.</p></details><details name="guide"><summary>Bản trải nghiệm là gì?</summary><p>Giỏ và đơn chỉ lưu trên trình duyệt này. Không nhập thông tin thật, không thu tiền hoặc giao hàng thật.</p></details></div>'+link('Khám phá gốm',hash('catalog'),'primary')+'</section>';
   }
-  function about(){return '<section class="section story-section"><div><p class="section-kicker">CÂU CHUYỆN NƯƠNG</p><h1>Gốm cho nhà mình.</h1><p>NƯƠNG là mẫu cửa hàng gốm, để thử trải nghiệm chọn màu men, giỏ hàng, ưu đãi và theo dõi đơn.</p><p>Website trực tuyến này chạy với dữ liệu mẫu trong trình duyệt. Bản phát triển nội bộ có backend và cơ sở dữ liệu riêng; bản trải nghiệm không kết nối hệ thống thật.</p>'+link('Xem bộ sưu tập',hash('catalog'),'primary')+'</div>'+img({src:'assets/photos/vn-kitchen.jpg',alt:'Gốm cho những bữa ăn gia đình'},'loading="lazy"')+'</section>';}
+  function about(){return '<section class="section story-section"><div><p class="section-kicker">CÂU CHUYỆN NƯƠNG</p><h1>Gốm cho nhà mình.</h1><p>NƯƠNG gợi ý những món gốm cho bữa cơm ấm, chén trà và phút giây bình yên trong nhà.</p><p>Bản trải nghiệm mua sắm: giá, tồn kho và đơn hàng được mô phỏng; không bán hàng, thu tiền hoặc giao hàng thật. <a href="./TU-LIEU.md">Nguồn hình ảnh và chữ</a>.</p>'+link('Xem bộ sưu tập',hash('catalog'),'primary')+'</div>'+img({src:'assets/photos/vn-kitchen.jpg',alt:'Gốm cho những bữa ăn gia đình'},'loading="lazy"')+'</section>';}
   function render(){
     clearInterval(slideTimer);slideTimer=0;
     try{
-      reloadState();route=parseRoute();updateHeader();
+      reloadState();
+      const nextRoute=parseRoute();
+      if(toastScope(route.page)!==toastScope(nextRoute.page))clearOtherScope(toastScope(nextRoute.page));
+      route=nextRoute;updateHeader();
       const views={home,catalog,product:detail,cart,checkout,orders:orderList,receipt,guide,about,admin:()=>window.NuongAdmin?.render?window.NuongAdmin.render(route.params):empty('Quản lý đang tải','Tải lại trang để thử lại.')};
       app.innerHTML=views[route.page]();
       if(getApi().storageAvailable?.()===false)app.insertAdjacentHTML('afterbegin',info('Trình duyệt đang chặn lưu trữ. Thay đổi chỉ giữ trong lần mở trang này.','warning'));
       if(route.page==='admin')window.NuongAdmin?.bind?.(app,{toast,rerender:render,confirm});
       if(route.page==='home')startHero();
       document.title=({home:'Trang chủ',catalog:'Bộ sưu tập',product:'Chi tiết gốm',cart:'Giỏ hàng',checkout:'Xác nhận đơn',orders:'Đơn hàng',receipt:'Biên nhận',admin:'Quản lý mô phỏng',guide:'Hướng dẫn',about:'Câu chuyện'}[route.page]||'NƯƠNG')+' · NƯƠNG';
-    }catch(e){app.innerHTML=empty('Chưa tải được dữ liệu mẫu',e.message||'Vui lòng tải lại trang.',btn('Tải lại dữ liệu','refresh','','secondary'));}
+    }catch(e){app.innerHTML=empty('Chưa tải được dữ liệu',e.message||'Vui lòng tải lại trang.',btn('Tải lại dữ liệu','refresh','','secondary'));}
   }
   function addCart(sku,qty=1){run(()=>getApi().addToCart(sku,qty),'Đã thêm '+itemName(sku)+' vào giỏ.');}
   function updateQty(value){
@@ -243,8 +258,8 @@
       case 'place-order':{
         const current=quote(),rev=Number(b.dataset.revision);if(current.revision!==rev){render();toast('Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt thử.','warning');break;}
         if(current.valid===false){toast(errorText(current)||'Giỏ chưa hợp lệ.','error');break;}
-        confirm({title:'Xác nhận đơn mẫu',message:'Đặt thử '+current.lines.reduce((n,x)=>n+Number(x.qty),0)+' món, tổng '+money(current.total)+'? COD mô phỏng, không phát sinh giao dịch thật.',label:'Đặt đơn thử',action:()=>{
-          const o=getApi().createOrder(current.revision,true);reloadState();navigate('receipt/'+encodeURIComponent(o.id));toast('Đã tạo đơn mẫu #'+o.id+'.');
+        confirm({title:'Xác nhận đặt thử',message:'Đặt thử '+current.lines.reduce((n,x)=>n+Number(x.qty),0)+' món, tổng '+money(current.total)+'? Không thu tiền hoặc giao hàng thật.',label:'Đặt đơn thử',action:()=>{
+          const o=getApi().createOrder(current.revision,true);reloadState();navigate('receipt/'+encodeURIComponent(o.id));toast('Đã tạo đơn thử #'+o.id+'.');
         }});break;
       }
       case 'refresh-order':render();{const o=orders().find(x=>same(x.id,route.id));if(o)toast('Đơn #'+o.id+': '+(statusLabels[o.status]||o.status)+', '+(payLabels[o.payment]||'chưa thanh toán')+'.','info');}break;

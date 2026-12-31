@@ -2,7 +2,7 @@
    Không có máy chủ, tài khoản thật, thanh toán, dữ liệu cá nhân hoặc giao dịch thật. */
 (() => {
   'use strict';
-  const KEY='nuong.recruiter.demo.v1';
+  const KEY='nuong.nep.preview.20261231.v1';
   const categories={'':'Tất cả',ly:'Ly & tách',bat:'Chén & bát',dia:'Đĩa','trang-tri':'Bình & trang trí'};
   const raw=[
     ['cup','Ly Sương','ly','01','Nhấp trà, uống nước mỗi ngày','Ly thấp, thành cong','Ø 8 × 8,5 cm · 230 ml','Ly nhỏ vừa tay, cho chén trà đầu ngày hay một ngụm nước mát.',180000,['vn-cup','Ly gốm nhỏ men xanh trên bàn gỗ'],['vn-tea-pour','Rót trà từ ấm gốm vào chén']],
@@ -49,7 +49,7 @@
   function product(s,id){const p=s.products.find(p=>p.id===id);if(!p)fail('Không tìm thấy sản phẩm.');return p;}
   function order(s,id){const o=s.orders.find(o=>o.id===id);if(!o)fail('Không tìm thấy đơn mẫu.');return o;}
   function ensureActive(p){if(p.status!=='active')fail('Sản phẩm đã ngừng bán. Vui lòng bỏ khỏi giỏ.');}
-  function checkStock(v,qty){if(qty>Math.min(20,v.stock))fail('Số lượng vượt tồn kho (còn '+v.stock+'). Vui lòng kiểm tra giỏ.');}
+  function checkStock(v,qty){if(qty>20)fail('Tối đa 20 món cho mỗi màu men của một sản phẩm.');if(qty>v.stock)fail('Số lượng vượt tồn kho (còn '+v.stock+'). Vui lòng kiểm tra giỏ.');}
   function bump(s){s.revision=Math.max(s.revision+1,stamp());save(s);}
   function checkRevision(s,revision){if(revision!==undefined&&revision!==null&&String(s.revision)!==String(revision))fail('Dữ liệu đã thay đổi. Hãy tải lại và kiểm tra trước khi thao tác.');}
   function event(s,kind,ref,description){s.events.unshift({created:now(),kind,ref,description});s.events=s.events.slice(0,100);}
@@ -92,13 +92,17 @@
     let selected=null,coupon_message='';
     if(s.coupon==='NHAMINH'){
       if(subtotal<300000)coupon_message='Mã NHAMINH cần đơn từ 300.000 đ.';
-      else if(pr.perCustomerUsed>=1)coupon_message='Mã NHAMINH chỉ dùng một lần cho mỗi lượt trải nghiệm.';
+      else if(pr.perCustomerUsed>=1)coupon_message='Trình duyệt này đã dùng mã NHAMINH cho một đơn chưa hủy.';
       else if(pr.remainingOrders<1||pr.remainingUnits<1)coupon_message='Mã NHAMINH đã hết hạn mức.';
       else selected=candidate(lines,l=>true,15,pr.remainingUnits,100000,'nhaminh','Ưu đãi nhà mình');
       if(selected)coupon_message='Đã áp dụng mã NHAMINH.';
       else if(!coupon_message)coupon_message='Mã NHAMINH chưa áp dụng được.';
     }
-    if(!selected&&pr.plateRemainingUnits>0)selected=candidate(lines,l=>l.category==='dia'&&l.status==='active',10,pr.plateRemainingUnits,Number.MAX_SAFE_INTEGER,'mamcom','Sắc men bữa cơm');
+    const plate=pr.plateRemainingUnits>0&&candidate(lines,l=>l.category==='dia'&&l.status==='active',10,pr.plateRemainingUnits,Number.MAX_SAFE_INTEGER,'mamcom','Sắc men bữa cơm');
+    if(plate&&(!selected||plate.discount>selected.discount)){
+      if(selected)coupon_message='Ưu đãi đĩa giảm nhiều hơn. Bạn vẫn có thể dùng mã cho đơn sau.';
+      selected=plate;
+    }
     const discount=selected?.discount||0;
     for(const l of lines){
       const a=selected?.allocation[l.sku];
@@ -121,10 +125,10 @@
     ensureActive(p);qty=integer(qty,1,20,'Chọn từ 1 đến 20 hoặc dùng nút Bỏ món.');
     checkStock(v,qty);if(old.qty!==qty){old.qty=qty;bump(s);}return quoteState(s);
   }
-  function removeFromCart(sku){
-    const s=load(),index=s.cart.findIndex(l=>l.sku===sku);
+  function removeFromCart(sku,revision){
+    const s=load();checkRevision(s,revision);const index=s.cart.findIndex(l=>l.sku===sku);
     if(index<0)fail('Món này đã được bỏ khỏi giỏ.');
-    s.cart.splice(index,1);bump(s);return quoteState(s);
+    s.cart.splice(index,1);if(!s.cart.length)s.coupon='';bump(s);return quoteState(s);
   }
   function applyCoupon(code=''){
     const s=load();
@@ -151,7 +155,7 @@
     for(const l of q.lines){const {p,v}=find(s,l.sku);ensureActive(p);checkStock(v,l.qty);}
     const id='N-MAU-'+String(s.nextOrder++).padStart(4,'0');
     for(const l of q.lines)find(s,l.sku).v.stock-=l.qty;
-    const o={...q,id,created:now(),status:'reserved',payment:'unpaid',quoteRevision:s.revision};
+    const o={...q,id,coupon:q.campaign_id==='nhaminh'?q.coupon:'',coupon_message:'',created:now(),status:'reserved',payment:'unpaid',quoteRevision:s.revision};
     s.orders.unshift(o);s.cart=[];s.coupon='';
     event(s,'order',id,'Ghi nhận đơn thử; chưa thu tiền.');bump(s);return clone(o);
   }
@@ -193,7 +197,6 @@
     if(allowed[o.status]!==status)fail('Không thể chuyển trạng thái đơn mẫu này.');
     o.status=status;event(s,'order',id,status==='packing'?'Đang chuẩn bị đơn mẫu.':'Đơn mẫu sẵn sàng.');bump(s);return clone(o);
   }
-  function reset(){const old=memory?.revision||0,s=seed();s.revision=Math.max(old+1,s.revision);save(s);return getState();}
-  window.NuongDemo=Object.freeze({getState,quote,addToCart,addCart:addToCart,updateCart,removeFromCart,removeCart:removeFromCart,applyCoupon,setCoupon:applyCoupon,setDelivery,createOrder,updateStock,updatePrice,updateProductStatus,cancelOrder,updateOrderStatus,reset,storageAvailable:()=>persist});
+  function reset(revision){const previous=load();checkRevision(previous,revision);const old=previous.revision,s=seed();s.revision=Math.max(old+1,s.revision);save(s);return getState();}
+  window.NuongDemo=Object.freeze({storageKey:KEY,getState,quote,addToCart,addCart:addToCart,updateCart,removeFromCart,removeCart:removeFromCart,applyCoupon,setCoupon:applyCoupon,setDelivery,createOrder,updateStock,updatePrice,updateProductStatus,cancelOrder,updateOrderStatus,reset,storageAvailable:()=>persist});
 })();
-

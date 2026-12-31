@@ -1,168 +1,196 @@
-/* NƯƠNG — Quản lý mô phỏng, không có quyền quản trị thực. */
+/* NƯƠNG · trình diễn quản trị. Vai trò chỉ tùy biến giao diện trên trình duyệt. */
 (() => {
   'use strict';
-  const views = [
-    ['overview', 'Tổng quan'],
-    ['orders', 'Đơn hàng'],
-    ['inventory', 'Sản phẩm & tồn kho'],
-    ['promo', 'Khuyến mãi'],
-    ['reports', 'Báo cáo']
-  ];
-  const orderStatus = {
-    reserved:['Chờ xử lý','status-pending'],
-    packing:['Đang soạn','status-pending'],
-    ready:['Sẵn sàng giao','status-ready'],
-
-
-    cancelled:['Đã hủy','status-cancelled']
+  const views = {overview:'Tổng quan',orders:'Đơn hàng',inventory:'Sản phẩm & tồn kho',promo:'Khuyến mãi',reports:'Báo cáo'};
+  const statuses = {reserved:'Đã tiếp nhận',packing:'Đang chuẩn bị',ready:'Sẵn sàng',cancelled:'Đã hủy'};
+  const nextStatus = {reserved:'packing',packing:'ready'};
+  const delivery = {pickup:'Nhận tại cửa hàng',local:'Giao nội thành',regional:'Giao ngoại vùng'};
+  const orderLabel = (o,status=o.status) => status==='ready' ? o.delivery==='pickup'?'Sẵn sàng nhận':'Sẵn sàng giao' : statuses[status];
+  const api = () => window.NuongDemo;
+  const esc = value => String(value??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const norm = s => s.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/đ/g,'d').trim();
+  const fmt = n => Number(n).toLocaleString('vi-VN');
+  const money = n => fmt(n)+'\u00a0đ';
+  const amount = n => `<span class="adm-money">${money(n)}</span>`;
+  const dateLabel = d => new Date(d).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'});
+  const sum = (rows,field) => rows.reduce((n,row)=>n+row[field],0);
+  const valid = s => s.orders.filter(o=>o.status!=='cancelled');
+  const roleKey='nuong.atelier.admin.role';
+  let owner=true;
+  try {owner=sessionStorage.getItem(roleKey)!=='staff'} catch {}
+  const drafts=new Map();
+  const expanded=new Set();
+  let selected,orderFilter,orderId,page,productFilter,productSearch,stockFilter;
+  const option=(key,label,value)=>`<option value="${esc(key)}"${key===value?' selected':''}>${esc(label)}</option>`;
+  const action=(key,label,attrs='',cls='btn-secondary')=>`<button type="button" class="btn ${cls}" data-admin-action="${key}" ${attrs}>${esc(label)}</button>`;
+  const badge=o=>`<span class="badge adm-${esc(o.status)}">${esc(orderLabel(o))}</span>`;
+  const image=p=>{
+    const src=p?.images?.[0]?.src||p?.image||'';
+    return /^assets\/photos\/[a-z0-9-]+\.jpg$/i.test(src)?`<img src="./${src}" alt="" width="46" height="46" loading="lazy">`:'';
   };
-  const nextStatus = {reserved:'packing', packing:'ready'};
-  let selected = 'overview';
-  let orderFilter = '';
-  let productFilter = '';
-  let productSearch = '';
-  let currentBinding;
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const safeInt = value => Number.isSafeInteger(Number(value)) ? Number(value) : 0;
-  const fmt = value => new Intl.NumberFormat('vi-VN').format(safeInt(value));
-  const money = value => fmt(value)+' đ';
-  const statusMarkup = status => {
-    const label = orderStatus[status] || ['Không xác định',''];
-    return `<span class="badge ${label[1]}">${label[0]}</span>`;
-  };
-  const empty = (msg, action = '') => `<div class="empty-state"><p>${esc(msg)}</p>${action}</div>`;
-  const option = (val, label, current) => `<option value="${esc(val)}"${current === val ? ' selected' : ''}>${esc(label)}</option>`;
-  const dateLabel = value => {
-    if (value == null) return '—';
-    const date = new Date(typeof value === 'number' && value < 100000000000 ? value*1000 : value);
-    return Number.isNaN(date.valueOf()) ? '—' : date.toLocaleString('vi-VN', {dateStyle:'short', timeStyle:'short'});
-  };
-  const state = () => window.NuongDemo.getState();
-  const categories = s => Array.isArray(s.categories)
-    ? Object.fromEntries(s.categories.map(c => [c.id ?? c.key, c.name ?? c.label]))
-    : s.categories || {};
-  const productVariants = p => Array.isArray(p.variants) ? p.variants : [];
-  const ordersOf = s => Array.isArray(s.orders) ? s.orders.slice().sort((a,b)=>new Date(b.created)-new Date(a.created)) : [];
-  const validOrders = s => ordersOf(s).filter(o => o.status !== 'cancelled');
-  const productsOf = s => Array.isArray(s.products) ? s.products : [];
-  const metric = (label, value, hint = '') => `<div class="metric-card"><p>${esc(label)}</p><strong>${esc(value)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
-  const panelHead = (title, action = '') => `<div class="toolbar"><h2>${esc(title)}</h2>${action}</div>`;
-  const action = (name, text, attrs = '', cls = 'btn btn-secondary') => `<button type="button" class="${cls}" data-admin-action="${name}" ${attrs}>${esc(text)}</button>`;
-  const table = (headers, rows, caption) => `<p class="scroll-hint">Cuộn ngang để xem các cột còn lại</p><div class="table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="data-table"><caption style="caption-side:bottom;text-align:left">${esc(caption)}</caption><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const simpleOrders = orders => orders.map(o => `<tr><th scope="row">${esc(o.id)}</th><td>${esc(dateLabel(o.created))}</td><td>${statusMarkup(o.status)}</td><td>${money(o.total)}</td></tr>`).join('');
+  const metric=(title,value,caption)=>`<div class="metric-card${String(value).length>12?' adm-long':''}"><p>${esc(title)}</p><strong>${esc(value)}</strong><small>${esc(caption)}</small></div>`;
+  const panelHead=(title,extra='')=>`<div class="adm-head"><h2>${esc(title)}</h2>${extra}</div>`;
+  const empty=(label,cta='')=>`<div class="empty-state"><p>${esc(label)}</p>${cta}</div>`;
+  const stockLink=sku=>'#admin?tab=inventory&amp;q='+encodeURIComponent(sku);
   function overview(s) {
-    const orders = ordersOf(s);
-    const products = productsOf(s);
-    const active = products.filter(p=>p.status !== 'archived');
-    const variants = active.flatMap(productVariants);
-    const pending = orders.filter(o=>o.status==='reserved' || o.status==='packing').length;
-    const available = variants.reduce((acc,v)=>acc+safeInt(v.stock),0);
+    const active=s.products.filter(p=>p.status==='active');
+    const variants=active.flatMap(p=>p.variants.map(v=>({p,v})));
+    const low=variants.filter(({v})=>v.stock<=3).sort((a,b)=>a.v.stock-b.v.stock);
+    const recent=s.orders.slice(0,6).map(o=>`<a class="adm-row" href="#admin?tab=orders&amp;id=${encodeURIComponent(o.id)}">
+      ${image(o.lines[0])}<span><strong>${esc(o.id)}</strong><small>${esc(o.lines[0]?.name)} · ${sum(o.lines,'qty')} món</small></span>
+      ${badge(o)}${amount(o.total)}</a>`).join('');
+    const alerts=low.slice(0,6).map(({p,v})=>`<a class="adm-row" href="${stockLink(v.sku)}">${image(p)}
+      <span><strong>${esc(p.name)}</strong><small>${esc(v.label)} · ${esc(v.sku)}</small></span>
+      <span class="badge ${v.stock?'adm-reserved':'adm-cancelled'}">${v.stock?'Còn '+fmt(v.stock):'Hết hàng'}</span></a>`).join('');
     return `<div class="metric-grid">
-      ${metric('Sản phẩm đang bán', fmt(active.length), fmt(variants.length)+' biến thể')}
-      ${metric('Đơn cần xử lý', fmt(pending), 'Chờ xử lý hoặc đang soạn')}
-      ${metric('Tồn khả dụng', fmt(available), 'Số món khả dụng')}
-      ${metric('Giá trị đơn', money(validOrders(s).reduce((n,o)=>n+safeInt(o.total),0)), 'Không phải doanh thu đã thu')}
+      ${metric('Đơn cần xử lý',fmt(s.orders.filter(o=>nextStatus[o.status]).length),'Tiếp nhận và chuẩn bị')}
+      ${metric('Đang mở bán',fmt(active.length),fmt(variants.length)+' biến thể')}
+      ${metric('Tồn khả dụng',fmt(variants.reduce((n,{v})=>n+v.stock,0)),fmt(low.length)+' mã còn từ 0 đến 3 món')}
+      ${metric('Giá trị đơn thử',money(sum(valid(s),'total')),'Trừ đơn hủy · Chưa thu')}
     </div>
-    <section class="panel">${panelHead('Đơn hàng gần đây', action('tab','Xem tất cả', 'data-tab="orders"'))}
-      ${orders.length ? table(['Mã đơn','Thời gian','Trạng thái','Tổng tiền'],simpleOrders(orders.slice(0,6)), 'Danh sách đơn gần đây') : empty('Chưa có đơn hàng. Tạo đơn từ cửa hàng để xem tại đây.', '<a class="btn btn-primary" href="#catalog">Xem bộ sưu tập</a>')}
-    </section>
-    <section class="panel">${panelHead('Tồn kho cần chú ý',action('tab','Kiểm tra tồn kho','data-tab="inventory"'))}
-      ${variants.some(v=>safeInt(v.stock)<=3) ? table(['Sản phẩm / biến thể','Màu men','Tồn khả dụng'],variants.filter(v=>safeInt(v.stock)<=3).map(v=>`<tr><th scope="row">${esc(v.sku || v.id)}</th><td>${esc(v.label)}</td><td>${fmt(v.stock)}${safeInt(v.stock)===0?' · Hết hàng':''}</td></tr>`).join(''),'Biến thể còn từ 0 đến 3 món') : empty('Chưa có biến thể sắp hết tồn.')}
-    </section>`;
+    <section class="panel">${panelHead('Đơn hàng gần đây',action('tab','Xem tất cả','data-tab="orders"','btn-ghost'))}
+      ${recent||empty('Chưa có đơn thử.','<a class="btn btn-primary" href="#catalog">Xem bộ sưu tập</a>')}</section>
+    <section class="panel">${panelHead('Sắp hết hàng',action('tab','Xem kho','data-tab="inventory" data-stock="low"','btn-ghost'))}
+      ${alerts||empty('Không có mã sắp hết.')}</section>`;
   }
-  function orderRows(s) {
-    const orders = ordersOf(s).filter(o=>!orderFilter || o.status===orderFilter);
-    return orders.map(o=>{
-      const id = esc(o.id);
-      const next = nextStatus[o.status];
-      const canCancel = ['reserved','packing','ready'].includes(o.status);
-      const lines = (o.lines || []).map(l=>`<li>${esc(l.name || l.sku)}${l.label ? ' · '+esc(l.label):''} × ${fmt(l.qty)} — ${money(l.total ?? safeInt(l.qty)*safeInt(l.price))}</li>`).join('');
-      const items = (o.lines||[]).reduce((n,l)=>n+safeInt(l.qty),0);
-      return `<tr><th scope="row">${id}<br><small>${esc(dateLabel(o.created))}</small></th>
-        <td><details><summary>${fmt(items)} món · Xem chi tiết</summary><ul>${lines}</ul><p>Tạm tính: ${money(o.subtotal)}<br>Giảm: ${money(o.discount)}<br>Phí giao: ${money(o.shipping)}</p></details></td>
-        <td>${statusMarkup(o.status)}</td><td>${money(o.total)}<br><small>Chưa thu tiền</small></td>
-        <td><div class="toolbar">${next ? action('transition',next==='packing'?'Bắt đầu soạn':'Sẵn sàng giao',`data-id="${id}" data-next="${next}"`,'btn btn-primary') : ''}
-        ${canCancel ? action('cancel','Hủy đơn',`data-id="${id}"`,'btn btn-danger') : '<small>Không còn thao tác</small>'}</div></td></tr>`;
-    }).join('');
+  function orderCard(o) {
+    const id=esc(o.id),next=nextStatus[o.status];
+    const items=o.lines.map(l=>`<li><strong>${esc(l.name)} · ${esc(l.label)}</strong> <small>${esc(l.sku)}</small>
+      <div class="adm-head"><span>${fmt(l.qty)} × ${amount(l.price)}</span>${amount(l.line_total)}</div>
+      ${l.line_discount?'<small>Đã giảm '+amount(l.line_discount)+'</small>':''}</li>`).join('');
+    const actions=(next?action('transition',next==='packing'?'Bắt đầu soạn':orderLabel(o,next),`data-id="${id}" data-next="${next}"`,'btn-primary'):'')+
+      (owner&&o.status!=='cancelled'?action('cancel','Hủy đơn',`data-id="${id}"`,'adm-danger'):'');
+    const promo=o.campaign_id==='nhaminh'?'NHAMINH':o.campaign_name;
+    return `<article class="adm-order" data-order="${id}" tabindex="-1">
+      <div class="adm-head"><h3>${id}</h3>${badge(o)}</div>
+      <div class="adm-head"><span>${esc(dateLabel(o.created))} · ${esc(delivery[o.delivery])}</span>
+        <strong>${amount(o.total)} · Chưa thu tiền</strong></div>
+      <details${orderId||expanded.has(o.id)?' open':''}><summary>${fmt(sum(o.lines,'qty'))} món · Xem chi tiết<span class="sr-only"> đơn ${id}</span></summary>
+        <div class="adm-detail"><ul>${items}</ul><div>
+          <p class="adm-head">Tiền hàng ${amount(o.subtotal)}</p>
+          ${o.discount?`<p class="adm-head"><span>Giảm · ${esc(promo)}</span>${amount(o.discount)}</p>`:''}
+          <p class="adm-head">Phí giao thử ${amount(o.shipping)}</p>
+          <strong class="adm-head">Tổng khi đặt ${amount(o.total)}</strong>
+        </div></div></details>
+      ${actions?'<div class="adm-actions">'+actions+'</div>':''}
+    </article>`;
   }
   function orders(s) {
-    const filter = `<label class="field">Trạng thái <select data-admin-filter="orders">${option('','Tất cả',orderFilter)}${Object.entries(orderStatus).map(([k,v])=>option(k,v[0],orderFilter)).join('')}</select></label>`;
-    const rows = orderRows(s);
-    return `<section class="panel">${panelHead('Đơn hàng',filter)}<p>Hủy một đơn sẽ hoàn lại số lượng tồn khả dụng theo các món trong đơn.</p>
-    ${rows ? table(['Mã đơn','Mặt hàng','Trạng thái','Tổng tiền','Thao tác'],rows,'Đơn hàng trên trình duyệt này') : empty(orderFilter?'Không có đơn ở trạng thái này.':'Chưa có đơn hàng.',orderFilter?action('clear-orders','Bỏ lọc'):'<a class="btn btn-primary" href="#catalog">Tạo đơn từ cửa hàng</a>')}
+    const rows=s.orders.filter(o=>(!orderFilter||o.status===orderFilter)&&(!orderId||o.id===orderId));
+    const pages=Math.ceil(rows.length/10);
+    page=Math.max(1,Math.min(page,pages));
+    const filter=`<label class="field">Trạng thái<select data-admin-filter="orders">
+      ${option('','Tất cả ('+s.orders.length+')',orderFilter)}
+      ${Object.entries(statuses).map(([k,v])=>option(k,v+' ('+s.orders.filter(o=>o.status===k).length+')',orderFilter)).join('')}</select></label>`;
+    return `<section class="panel adm-wide">${panelHead(orderId?'Chi tiết đơn':'Xử lý đơn',filter)}
+      ${orderId||orderFilter?action('clear-orders','Xem tất cả đơn'):''}
+      ${rows.slice((page-1)*10,page*10).map(orderCard).join('')||empty('Không có đơn phù hợp.')}
+      ${pages>1?`<div class="adm-actions">
+        ${page>1?action('page','Trang trước','data-page="'+(page-1)+'"'):''}
+        <span>Trang ${page} / ${pages}</span>
+        ${page<pages?action('page','Trang sau','data-page="'+(page+1)+'"'):''}</div>`:''}
     </section>`;
   }
+  function editor(v,kind,held) {
+    const price=kind==='price',key=kind+'-'+v.sku,current=v[kind],draft=drafts.get(key);
+    const title=price?'Giá bán (đ)':'Tồn khả dụng';
+    if(!owner)return `<div>${title}<br><strong>${price?amount(current):fmt(current)}</strong></div>`;
+    return `<form data-admin-form="${kind}" data-sku="${esc(v.sku)}" data-base="${current}">
+      <label for="${esc(key)}">${title}<span class="sr-only"> ${esc(v.sku)}</span></label>
+      <div class="adm-input"><input id="${esc(key)}" type="number" inputmode="numeric" name="value" required
+        min="${price?1000:0}" max="${price?100000000:9999}" step="1" value="${esc(draft?.raw??current)}">
+        <button type="submit" class="btn btn-secondary" aria-label="Lưu ${title} ${esc(v.sku)}">Lưu</button></div>
+      ${draft&&draft.base!==current?'<small role="alert">Đã đổi ở tab khác, hiện là '+(price?amount(current):fmt(current))+'.</small>':''}
+      ${!price&&held?'<small>Đơn đang giữ '+fmt(held)+' món</small>':''}</form>`;
+  }
   function inventory(s) {
-    const cats = categories(s);
-    const products = productsOf(s).filter(p=>{
-      if(productFilter && (p.category!==productFilter)) return false;
-      if(!productSearch.trim()) return true;
-      const norm = x => String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
-      const needle = norm(productSearch.trim());
-      return norm([p.name,p.id,p.category,...productVariants(p).map(v=>v.sku)].join(' ')).includes(needle);
-    });
-    const form = (v,kind) => {
-      const isPrice = kind==='price';
-      const label = isPrice ? 'Giá bán' : 'Tồn khả dụng';
-      const max = isPrice ? '100000000' : '9999';
-      const min = isPrice ? '1000' : '0';
-      return `<form data-admin-form="${kind}" data-sku="${esc(v.sku || v.id)}" class="toolbar"><input type="number" name="value" min="${min}" max="${max}" step="1" required inputmode="numeric" value="${safeInt(v[kind])}" aria-label="${esc(label+' '+(v.sku || v.id))}" style="width:8rem"><button class="btn btn-secondary" type="submit">Lưu</button></form>`;
-    };
-    const sections = products.map(p=>{
+    const held=new Map();
+    valid(s).forEach(o=>o.lines.forEach(l=>held.set(l.sku,(held.get(l.sku)||0)+l.qty)));
+    const needle=norm(productSearch);
+    const list=s.products.map(p=>{
+      if(productFilter&&p.category!==productFilter)return '';
       const archived=p.status==='archived';
-      const rows = productVariants(p).map(v=>`<tr><th scope="row">${esc(v.sku||v.id)}</th><td>${esc(v.label)}</td><td>${typeof window.NuongDemo.updatePrice==='function'?form(v,'price'):money(v.price)}</td><td>${form(v,'stock')}</td></tr>`).join('');
-      const btn = action('product-status',archived?'Mở bán lại':'Lưu trữ',`data-id="${esc(p.id)}" data-next="${archived?'active':'archived'}"`,`btn ${archived?'btn-primary':'btn-danger'}`);
-      return `<section class="panel"><div class="toolbar"><div><p>${esc(cats[p.category] || p.category)}</p><h3>${esc(p.name)}</h3><span class="badge ${archived?'status-cancelled':'status-ready'}">${archived?'Đã lưu trữ':'Đang bán'}</span></div>${btn}</div>
-      ${rows ? table(['Mã biến thể','Màu men','Giá bán (đ)','Tồn khả dụng'],rows,'Các biến thể '+p.name) : empty('Chưa có biến thể.')}</section>`;
+      const matches=p.variants.filter(v=>(stockFilter!=='low'||(!archived&&v.stock<=3))&&norm([p.name,v.label,v.sku,p.id].join(' ')).includes(needle));
+      if(!matches.length)return '';
+      const toggle=owner?action('product-status',archived?'Mở bán lại':'Lưu trữ',`data-id="${esc(p.id)}" data-next="${archived?'active':'archived'}"`,archived?'btn-primary':'adm-danger'):'';
+      return `<section class="panel adm-wide"><div class="adm-head">
+        <div class="adm-identity">${image(p)}<div><h2>${esc(p.name)}</h2>
+        <small>${esc(s.categories[p.category])} · ${archived?'Đã lưu trữ':'Đang bán'}</small></div></div>${toggle}</div>
+        ${matches.map(v=>`<div class="adm-variant"><div><strong>${esc(v.label)}</strong><small>${esc(v.sku)}${v.stock?'':' · Hết hàng'}</small></div>
+          ${editor(v,'price')}${editor(v,'stock',held.get(v.sku))}</div>`).join('')}
+      </section>`;
     }).join('');
-    return `<section class="panel">${panelHead('Sản phẩm & tồn kho')}
-      <p>Lưu giá hoặc tồn riêng từng biến thể. Giá mới chỉ áp dụng cho các đơn sau; đơn đã tạo giữ nguyên giá lúc đặt. Khi đổi tồn, giỏ hàng có thể cần xem lại.</p>
-      <form data-admin-form="search" class="toolbar"><label class="field">Tìm theo tên hoặc mã<input name="q" type="search" autocomplete="off" value="${esc(productSearch)}" placeholder="Ví dụ: Ly Sương"></label>
-        <label class="field">Danh mục<select name="category">${option('','Tất cả',productFilter)}${Object.entries(cats).filter(([k])=>k).map(([k,v])=>option(k,v,productFilter)).join('')}</select></label>
-        <button type="submit" class="btn btn-primary">Tìm</button>${productSearch||productFilter?action('clear-products','Bỏ lọc'):''}</form>
-    </section>${sections || empty('Không tìm thấy sản phẩm phù hợp.',action('clear-products','Bỏ lọc'))}`;
+    return `<section class="panel adm-wide"><form data-admin-form="search" class="toolbar">
+      <label class="field">Tìm tên, men hoặc mã<input name="q" type="search" maxlength="80" autocomplete="off" value="${esc(productSearch)}" placeholder="Ví dụ Ly Sương"></label>
+      <label class="field">Danh mục<select name="category">${Object.entries(s.categories).map(([k,v])=>option(k,v,productFilter)).join('')}</select></label>
+      <label class="field">Tồn kho<select name="stock">${option('','Tất cả',stockFilter)}${option('low','Còn 0–3 món',stockFilter)}</select></label>
+      <button type="submit" class="btn btn-primary">Tìm</button>
+      ${productSearch||productFilter||stockFilter?action('clear-products','Bỏ lọc'):''}
+      </form><p>${owner?'Lưu từng ô riêng. Giá mới chỉ áp dụng cho đơn sau.':'Chế độ xem kho. Chỉ chủ cửa hàng được sửa giá và tồn.'}</p>
+      ${owner?`<p class="adm-draft" data-drafts${drafts.size?'':' hidden'}>Có thay đổi chưa lưu. Tải lại trang sẽ mất bản nháp.</p>`:''}
+      </section>${list||empty('Không có biến thể phù hợp.')}`;
   }
-  function promotion(s) {
-    const p=s.promo||{};
-    return `<section class="panel">${panelHead('Khuyến mãi')}
-      <div class="metric-grid">
-        ${metric('Đơn đã dùng',fmt(p.usedOrders)+' / '+fmt(p.maxOrders),'Tổng đã sử dụng')}
-        ${metric('Món đã giảm',fmt(p.usedUnits)+' / '+fmt(p.maxUnits),'Tổng số món được giảm')}
-        ${metric('Lượt còn lại',fmt(p.remainingOrders))}
-        ${metric('Món còn đủ suất',fmt(p.remainingUnits))}
-      </div><p><strong>NHAMINH</strong> · Ưu đãi 15% theo điều kiện và hạn mức của chương trình.</p>
-      <p>${p.perCustomerUsed?'Mã đã được sử dụng.':'Mã chưa được sử dụng.'} Dữ liệu cập nhật khi đặt hoặc hủy đơn.</p>
-      <a class="btn btn-secondary" href="#catalog">Xem bộ sưu tập</a></section>`;
+  function promotion(s){
+    const p=s.promo;
+    const quota=(title,used,max,left)=>`<div class="adm-quota"><div class="adm-head"><strong>${title}</strong><span>Đã dùng ${used}/${max} · Còn ${left}</span></div>
+      <progress aria-label="${title} đã dùng" value="${used}" max="${max}"></progress></div>`;
+    return `<section class="panel">
+      <p class="eyebrow">Nhập mã</p><h2>NHAMINH</h2>
+      <p>Giảm 15% cho đơn từ ${amount(300000)}, tối đa ${amount(100000)}. Mỗi trình duyệt dùng cho một đơn chưa hủy.</p>
+      ${quota('Đơn',p.usedOrders,p.maxOrders,p.remainingOrders)}
+      ${quota('Món',p.usedUnits,p.maxUnits,p.remainingUnits)}
+      <p class="inline-notice">${p.perCustomerUsed?'Trình duyệt này đã dùng mã. Hủy đơn dùng mã để thử lại.':p.remainingOrders&&p.remainingUnits?'Còn một lượt trên trình duyệt này.':'Đã hết hạn mức.'}</p>
+    </section>
+    <section class="panel">
+      <p class="eyebrow">Tự động</p><h2>Sắc men bữa cơm</h2>
+      <p>Giảm 10% cho đĩa khi không áp dụng NHAMINH. Món giá cao hơn được tính trước.</p>
+      ${quota('Món',p.plateUsedUnits,p.plateMaxUnits,p.plateRemainingUnits)}
+      <p>Hai ưu đãi không cộng dồn. Hủy đơn trả lại hạn mức đã dùng, tách riêng với tồn kho.</p>
+      <a class="btn btn-secondary" href="#catalog?category=dia">Xem đĩa</a>
+    </section>`;
   }
-  function reports(s) {
-    const orders=ordersOf(s);
-    const valid=validOrders(s);
-    const rows=Object.entries(orderStatus).map(([key,v])=>`<tr><th scope="row">${esc(v[0])}</th><td>${fmt(orders.filter(o=>o.status===key).length)}</td></tr>`).join('');
-    return `<section class="panel">${panelHead('Báo cáo',action('export','Tải báo cáo CSV','','btn btn-primary'))}
-      <div class="metric-grid">
-        ${metric('Đơn đã tạo',fmt(orders.length))}
-        ${metric('Đơn chưa hủy',fmt(valid.length))}
-        ${metric('Đơn đã hủy',fmt(orders.length-valid.length))}
-        ${metric('Tổng giá trị đơn chưa hủy',money(valid.reduce((n,o)=>n+safeInt(o.total),0)),'Không phải doanh thu đã thu')}
-      </div>
-      ${table(['Trạng thái','Số đơn'],rows,'Thống kê theo trạng thái')}
-      <p>CSV gồm mã, thời gian, trạng thái, giá trị và phương thức thanh toán của các đơn mẫu.</p>
-      ${orders.length?'':'<p>Chưa có đơn, CSV chỉ có tiêu đề cột.</p>'}</section>`;
+  function reports(s){
+    const rows=valid(s);
+    return `<div class="metric-grid">
+      ${metric('Đơn đã tạo',fmt(s.orders.length),'Gồm cả đơn mẫu')}
+      ${metric('Đơn chưa hủy',fmt(rows.length),'Đang giữ hàng')}
+      ${metric('Đơn đã hủy',fmt(s.orders.length-rows.length),'Đã hoàn tồn kho')}
+      ${metric('Giá trị đơn thử',money(sum(rows,'total')),'Trừ đơn hủy · Chưa thu')}
+    </div>
+    <section class="panel">${panelHead('Theo trạng thái',action('export','Tải báo cáo CSV','','btn-primary'))}
+      ${Object.entries(statuses).map(([k,label])=>`<a class="adm-row" href="#admin?tab=orders&amp;status=${k}">${label}<strong>${s.orders.filter(o=>o.status===k).length} đơn</strong></a>`).join('')}
+      <p>CSV gồm tất cả đơn mẫu, kể cả đơn đã hủy.</p>
+    </section><section class="panel">${panelHead('Hoạt động gần đây')}
+      ${s.events.slice(0,6).map(e=>`<div class="adm-event"><strong>${esc(e.ref)}</strong> · ${esc(dateLabel(e.created))}<small>${esc(e.description)}</small></div>`).join('')||empty('Chưa có điều chỉnh.')}</section>`;
   }
-  function render(params) {
-    if(params?.get) {
-      const x=params.get('tab'); if(views.some(v=>v[0]===x)) selected=x;
-    }
-    if(!window.NuongDemo || typeof window.NuongDemo.getState!=='function') return empty('Không thể mở dữ liệu trình diễn. Hãy tải lại trang.');
-    const s=state();
-    const body=({overview,orders,inventory,promo:promotion,reports}[selected]||overview)(s);
-    return `<section class="admin-layout" data-revision="${esc(s.revision)}"><aside class="admin-nav" aria-label="Điều hướng quản lý">
-      <h2>Quản lý cửa hàng</h2><p>Vận hành</p>
-      ${views.map(([key,label])=>`<button type="button" class="btn ${selected===key?'btn-primary active':'btn-ghost'}" data-admin-action="tab" data-tab="${key}"${selected===key?' aria-current="page"':''}>${esc(label)}</button>`).join('')}
-      <a class="btn btn-secondary" href="#home">Về cửa hàng</a></aside>
-      <div class="admin-grid"><div class="toolbar"><div><p class="eyebrow">NƯƠNG / QUẢN TRỊ</p><h1>${esc(views.find(v=>v[0]===selected)?.[1] || 'Tổng quan')}</h1><p>Bản trải nghiệm · Dữ liệu mẫu lưu trên trình duyệt; không phải tài khoản quản trị thật.</p></div>
-      ${action('reset','Đặt lại dữ liệu mẫu','','btn btn-secondary')}</div>
-      ${body}</div></section>`;
+  function render(params=new URLSearchParams()){
+    const s=api().getState();
+    const choice=(key,options)=>Object.hasOwn(options,params.get(key))?params.get(key):'';
+    selected=choice('tab',views)||'overview';
+    if(!owner&&selected==='reports')selected='overview';
+    orderFilter=choice('status',statuses);
+    orderId=params.get('id')||'';
+    page=parseInt(params.get('page'),10)||1;
+    productFilter=choice('category',s.categories);
+    productSearch=(params.get('q')||'').slice(0,80);
+    stockFilter=params.get('stock')==='low'?'low':'';
+    const body=({overview,orders,inventory,promo:promotion,reports})[selected](s);
+    return `<section class="admin-layout" data-revision="${s.revision}">
+      <nav class="admin-nav" aria-label="Quản trị mô phỏng">
+        <p class="eyebrow">Quản trị cửa hàng</p>
+        ${Object.entries(views).filter(([k])=>owner||k!=='reports').map(([k,title])=>action('tab',title,`data-tab="${k}"${k===selected?' aria-current="page"':''}`,'btn-ghost')).join('')}
+        <a class="btn" href="#home">Về cửa hàng</a>
+      </nav>
+      <div class="admin-grid">
+        <div class="adm-head adm-wide">
+          <div><h1 tabindex="-1">${views[selected]}</h1><p>Vai trò mô phỏng, không đăng nhập. Dữ liệu riêng trên trình duyệt này.</p></div>
+          <label class="field">Thử vai trò<select data-admin-role>
+            ${option('owner','Chủ cửa hàng',owner?'owner':'staff')}${option('staff','Nhân viên soạn đơn',owner?'owner':'staff')}
+          </select></label>
+        </div>
+        ${body}
+        ${owner?`<div class="adm-end adm-wide">${action('reset','Đặt lại dữ liệu mẫu')}</div>`:''}
+      </div></section>`;
   }
   function csvCell(value) {
     let v=String(value??'');
@@ -170,76 +198,133 @@
     return '"'+v.replace(/"/g,'""')+'"';
   }
   function exportCSV(s) {
-    const rows=[['Mã đơn','Thời gian','Trạng thái','Tạm tính','Giảm giá','Phí giao thử','Tổng tiền','Thanh toán'],...ordersOf(s).map(o=>[o.id,dateLabel(o.created),(orderStatus[o.status]||['Không xác định'])[0],safeInt(o.subtotal),safeInt(o.discount),safeInt(o.shipping),safeInt(o.total),'Chưa thu tiền (mô phỏng)'])];
+    const rows=[['Mã đơn','Thời gian','Trạng thái','Tạm tính','Giảm giá','Phí giao thử','Tổng tiền','Thanh toán'],...s.orders.map(o=>[o.id,dateLabel(o.created),orderLabel(o),o.subtotal,o.discount,o.shipping,o.total,'Chưa thu tiền (mô phỏng)'])];
     const blob=new Blob(['\uFEFF',rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a'); a.href=url; a.download='nuong-don-thu.csv'; a.hidden=true;
     document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  function bind(root, helpers) {
-    if(!root) return;
-    currentBinding?.abort();
-    currentBinding = new AbortController();
-    const listener={signal:currentBinding.signal};
-    const {toast,rerender,confirm}=helpers; const expectedRevision=root.querySelector('.admin-layout')?.dataset.revision;
-    const refresh = message => {toast(message,'success'); rerender();};
-    const mutate = (fn,message) => {
-      try {fn(); refresh(message);}
-      catch(error) {toast(error?.message || 'Chưa thể cập nhật. Hãy thử lại.', 'error');}
-    };
-    root.addEventListener('click',e=>{
-      const control=e.target.closest('[data-admin-action]');
-      if(!control || !root.contains(control)) return;
-      const key=control.dataset.adminAction;
-      const id=control.dataset.id, next=control.dataset.next;
-      if(key==='tab') {
-        if(views.some(v=>v[0]===control.dataset.tab)) {selected=control.dataset.tab; rerender();}
-      } else if(key==='clear-orders') {orderFilter=''; rerender();}
-      else if(key==='clear-products') {productFilter='';productSearch='';rerender();}
-      else if(key==='transition') {
-        const o=ordersOf(state()).find(o=>String(o.id)===id);
-        if(!o || nextStatus[o.status]!==next) {toast('Trạng thái đã thay đổi. Hãy mở lại danh sách đơn.','error');rerender();return;}
-        const label=orderStatus[next][0];
-        confirm({title:'Cập nhật trạng thái đơn',message:`Chuyển đơn ${id} sang “${label}”?`,label:'Cập nhật',action:()=>{window.NuongDemo.updateOrderStatus(id,next,true,expectedRevision);refresh('Đã cập nhật đơn '+id+'.');}});
-      } else if(key==='cancel') {
-        confirm({title:'Hủy đơn thử?',message:`Đơn ${id} sẽ được hủy và số món giữ cho đơn được trả lại tồn khả dụng.`,label:'Hủy đơn',danger:true,action:()=>{window.NuongDemo.cancelOrder(id,true,expectedRevision);refresh('Đã hủy đơn '+id+' và hoàn lại tồn kho.');}});
-      } else if(key==='product-status') {
-        const p=productsOf(state()).find(v=>String(v.id)===id);
-        if(!p){toast('Sản phẩm này không còn tồn tại.','error');return;}
-        const arch=next==='archived';
-        confirm({title:arch?'Lưu trữ sản phẩm?':'Mở bán lại?',message:arch?`Ẩn ${p.name} khỏi bộ sưu tập mà không xóa lịch sử đơn.`:`Hiển thị lại ${p.name} trong bộ sưu tập.`,label:arch?'Lưu trữ':'Mở bán lại',danger:arch,action:()=>{window.NuongDemo.updateProductStatus(id,next,true,expectedRevision);refresh(arch?'Đã lưu trữ '+p.name+'.':'Đã mở bán lại '+p.name+'.');}});
-      } else if(key==='reset') {
-        confirm({title:'Đặt lại dữ liệu mẫu?',message:'Giỏ, đơn, tồn kho và giá trên trình duyệt này sẽ trở về dữ liệu ban đầu.',label:'Đặt lại',danger:true,action:()=>{window.NuongDemo.reset();orderFilter='';productFilter='';productSearch='';refresh('Đã đặt lại dữ liệu mẫu.');}});
-      } else if(key==='export') {
-        try {exportCSV(state());toast('Đã tạo báo cáo CSV.','success');}
-        catch(error){toast(error?.message||'Chưa thể tạo báo cáo.','error');}
+  function bind(root,helpers){
+    const layout=root.querySelector('.admin-layout');
+    if(!layout)return;
+    const rev=layout.dataset.revision;
+    const {toast,confirm}=helpers;
+    function refresh({filters,focus='h1',message,replace=false}={}){
+      if(filters){
+        const params=new URLSearchParams();
+        for(const [key,v] of Object.entries(filters))if(v)params.set(key,v);
+        const hash='#admin'+(params.size?'?'+params:'');
+        if(hash!==location.hash)history[replace?'replaceState':'pushState'](history.state,'',hash);
       }
-    },listener);
-    root.addEventListener('change',e=>{
-      if(e.target.matches('[data-admin-filter="orders"]')){orderFilter=e.target.value;rerender();}
-    },listener);
-    root.addEventListener('submit',e=>{
-      const f=e.target.closest('form[data-admin-form]');
-      if(!f || !root.contains(f)) return;
+      helpers.syncHeader?.();
+      const next=document.createElement('template');
+      next.innerHTML=render(new URLSearchParams(location.hash.split('?')[1]));
+      layout.replaceWith(next.content);
+      bind(root,helpers);
+      requestAnimationFrame(()=>{
+        const el=root.querySelector(focus)||root.querySelector('.admin-grid h1');
+        if(!el)return;
+        el.focus({preventScroll:true});
+        const rect=el.getBoundingClientRect();
+        if(rect.top<0||rect.top>=innerHeight)el.scrollIntoView({block:'nearest'});
+      });
+      if(message)toast(message);
+    }
+    const actionSelector=(key,id)=>`[data-admin-action="${key}"]${id?'[data-id="'+CSS.escape(id)+'"]':''}`;
+    layout.addEventListener('toggle',e=>{
+      const id=e.target.closest('[data-order]')?.dataset.order;
+      if(id)e.target.open?expanded.add(id):expanded.delete(id);
+    },true);
+    layout.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-admin-action]');
+      if(!btn)return;
+      const {adminAction:key,tab,next,id,stock}=btn.dataset;
+      if(key==='tab'&&Object.hasOwn(views,tab)&&(owner||tab!=='reports')){
+        refresh({filters:{tab,stock},focus:btn.closest('.admin-nav')?`.admin-nav [data-tab="${tab}"]`:'h1'});return;
+      }
+      if(key==='page'){refresh({filters:{tab:selected,status:orderFilter,page:btn.dataset.page}});return;}
+      if(key==='clear-orders'||key==='clear-products'){refresh({filters:{tab:selected}});return;}
+      if(key==='transition'||key==='cancel'){
+        const cancel=key==='cancel';
+        if(cancel&&!owner)return;
+        const o=api().getState().orders.find(o=>o.id===id);
+        if(!o||o.status==='cancelled'||(!cancel&&next!==nextStatus[o.status])){
+          toast('Trạng thái đã thay đổi. Hãy kiểm tra lại đơn.','warning');return;
+        }
+        const quota=o.promoUnits?' và trả lại suất giảm cho '+fmt(o.promoUnits)+' món':'';
+        confirm({title:cancel?'Hủy đơn thử?':'Cập nhật trạng thái đơn',
+          message:cancel?`Hủy đơn ${id} trị giá ${money(o.total)}? Hoàn ${sum(o.lines,'qty')} món vào kho${quota}. Không thể mở lại đơn này.`:`Chuyển đơn ${id} sang “${orderLabel(o,next)}”?`,
+          label:cancel?'Hủy đơn':'Cập nhật',danger:cancel,action:()=>{
+            if(cancel)api().cancelOrder(id,true,rev);else api().updateOrderStatus(id,next,true,rev);
+            refresh({focus:'[data-order="'+CSS.escape(id)+'"]',message:cancel?'Đã hủy đơn '+id+' và hoàn lại tồn kho.':'Đã cập nhật đơn '+id+' · '+orderLabel(o,next)+'.'});
+          }});
+        return;
+      }
+      if(!owner)return;
+      if(key==='product-status'){
+        const p=api().getState().products.find(p=>p.id===id);
+        if(!p)return;
+        const archive=next==='archived';
+        confirm({title:archive?'Lưu trữ sản phẩm?':'Mở bán lại?',message:archive?`Ẩn ${p.name} khỏi bộ sưu tập. Lịch sử đơn vẫn được giữ.`:`Hiển thị lại ${p.name} trong bộ sưu tập.`,
+          label:archive?'Lưu trữ':'Mở bán lại',danger:archive,action:()=>{
+            api().updateProductStatus(id,next,true,rev);
+            refresh({message:(archive?'Đã lưu trữ ':'Đã mở bán lại ')+p.name+'.',focus:actionSelector(key,id)});
+          }});
+      }else if(key==='reset'){
+        confirm({title:'Đặt lại dữ liệu mẫu?',message:'Giỏ, đơn, bản nháp và các điều chỉnh giá, tồn trên trình duyệt này sẽ trở về dữ liệu ban đầu.',label:'Đặt lại',danger:true,action:()=>{
+          api().reset(rev);drafts.clear();expanded.clear();
+          refresh({filters:{tab:selected},replace:true,message:'Đã đặt lại dữ liệu mẫu.',focus:actionSelector(key)});
+        }});
+      }else if(key==='export'){
+        try{exportCSV(api().getState());toast('Đã tạo báo cáo CSV.');}
+        catch{toast('Chưa tạo được báo cáo. Hãy thử lại.','error');}
+      }
+    });
+    layout.addEventListener('change',e=>{
+      if(e.target.matches('[data-admin-filter="orders"]'))refresh({filters:{tab:selected,status:e.target.value},focus:'[data-admin-filter="orders"]'});
+      if(e.target.matches('[data-admin-role]')){
+        owner=e.target.value==='owner';
+        try{sessionStorage.setItem(roleKey,e.target.value)}catch{}
+        refresh({filters:!owner&&selected==='reports'?{tab:'overview'}:null,replace:true,focus:'[data-admin-role]'});
+        toast(owner?'Đang thử vai trò chủ cửa hàng.':'Đang thử vai trò soạn đơn. Chỉ được cập nhật bước chuẩn bị.','info');
+      }
+    });
+    layout.addEventListener('input',e=>{
+      const input=e.target,form=input.closest('form[data-sku]');
+      if(!form||!owner)return;
+      const old=drafts.get(input.id);
+      if(input.value===form.dataset.base)drafts.delete(input.id);
+      else drafts.set(input.id,{base:old?.base??Number(form.dataset.base),raw:input.value});
+      layout.querySelector('[data-drafts]').hidden=!drafts.size;
+    });
+    layout.addEventListener('submit',e=>{
+      const form=e.target;
       e.preventDefault();
-      const kind=f.dataset.adminForm;
-      const fd=new FormData(f);
-      if(kind==='search'){productSearch=String(fd.get('q')||'');productFilter=String(fd.get('category')||'');rerender();return;}
-      if(kind!=='price' && kind!=='stock') return;
-      const raw=String(fd.get('value')??'').trim();
-      const val=Number(raw);
-      const min=kind==='price'?1000:0, max=kind==='price'?100000000:9999;
-      if(!/^\d+$/.test(raw)||!Number.isSafeInteger(val)||val<min||val>max){toast('Nhập số nguyên từ '+fmt(min)+' đến '+fmt(max)+'.','error');return;}
-      const sku=f.dataset.sku;
-      const entry=productsOf(state()).flatMap(productVariants).find(v=>String(v.sku||v.id)===sku);
-      if(!entry){toast('Biến thể không còn tồn tại.','error');return;}
-      if(safeInt(entry[kind])===val){toast('Chưa có thay đổi cần lưu.','info');return;}
-      const label=kind==='stock'?'tồn khả dụng':'giá bán';
-      const run=()=>{const method=kind==='stock'?'updateStock':'updatePrice';window.NuongDemo[method](sku,val,expectedRevision);refresh('Đã cập nhật '+label+' của '+sku+'.');};
-      if(kind==='stock' && val<safeInt(entry.stock)) {
-        confirm({title:'Giảm tồn khả dụng?',message:`Chuyển tồn của ${sku} từ ${fmt(entry.stock)} xuống ${fmt(val)}. Giỏ hàng đang có món đó có thể cần kiểm tra lại.`,label:'Cập nhật tồn',danger:false,action:run});
-      } else mutate(()=>window.NuongDemo[kind==='stock'?'updateStock':'updatePrice'](sku,val,expectedRevision),'Đã cập nhật '+label+' của '+sku+'.');
-    },listener);
+      const {adminForm:kind,sku}=form.dataset;
+      if(kind==='search'){
+        refresh({filters:{tab:selected,...Object.fromEntries(new FormData(form))},focus:'[data-admin-form=search] input'});return;
+      }
+      if(!owner||!['price','stock'].includes(kind))return;
+      const input=form.elements.value,raw=input.value.trim(),val=Number(raw);
+      if(!/^\d+$/.test(raw)||!Number.isSafeInteger(val)||!input.checkValidity()){
+        toast('Nhập số nguyên từ '+fmt(input.min)+' đến '+fmt(input.max)+'.','error');input.focus();return;
+      }
+      const saved=Number(form.dataset.base);
+      if(val===saved){drafts.delete(input.id);layout.querySelector('[data-drafts]').hidden=!drafts.size;toast('Chưa có thay đổi cần lưu.','info');return;}
+      const conflict=drafts.has(input.id)&&drafts.get(input.id).base!==saved;
+      const isPrice=kind==='price',label=isPrice?'giá bán':'tồn khả dụng',show=isPrice?money:fmt;
+      const save=()=>{
+        api()[isPrice?'updatePrice':'updateStock'](sku,val,rev);
+        drafts.delete(input.id);
+        refresh({focus:'#'+CSS.escape(input.id),message:'Đã cập nhật '+label+' của '+sku+'.'});
+      };
+      if(conflict||(!isPrice&&val<saved)){
+        confirm({title:conflict?'Ghi đè thay đổi ở tab khác?':'Giảm tồn khả dụng?',
+          message:`Đổi ${label} của ${sku} từ ${show(saved)} thành ${show(val)}. Giỏ đang có món này có thể cần kiểm tra lại.`,
+          label:conflict?'Ghi đè':'Cập nhật tồn',danger:conflict,action:save});
+      }else try{save()}catch(error){toast(error.message,'error')}
+    });
   }
+  window.addEventListener('beforeunload',e=>{if(drafts.size){e.preventDefault();e.returnValue=true;}});
   window.NuongAdmin={render,bind};
 })();

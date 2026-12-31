@@ -6,18 +6,23 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="NƯƠNG — Bản trình diễn quy trình mua bán và quản lý cửa hàng gốm, dữ liệu mô phỏng.">
   <title>NƯƠNG | Gốm đời thường</title>
-  <link rel="stylesheet" href="./style.css?v=copy-3">
-  <script defer src="./demo-data.js"></script>
-  <script defer src="./admin.js?v=copy-3"></script>
-  <script defer src="./app.js?v=copy-5"></script>
-  <script defer src="./ambient.js?v=ambient-2"></script>
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="font" href="./assets/fonts/noto-serif.woff" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=nep1">
+  <link rel="stylesheet" href="./atelier.css?v=nep1">
+  <link rel="stylesheet" href="./nep.css?v=nep1">
+  <link rel="stylesheet" href="./operations.css?v=nep1">
+  <script defer src="./demo-data.js?v=nep1"></script>
+  <script defer src="./admin.js?v=nep1"></script>
+  <script defer src="./app.js?v=nep1"></script>
+  <script defer src="./ambient.js?v=nep1"></script>
 </head>
 <body>
 <a class="skip-link" href="#app">Bỏ qua điều hướng</a>
 <header id="site-header" class="site-header">
   <div class="header-main shell">
     <a class="wordmark" href="#home">NƯƠNG<span>GỐM / ĐỜI THƯỜNG</span></a>
-    <nav class="main-nav" aria-label="Điều hướng cửa hàng"><a href="#home">Trang chủ</a><a href="#catalog">Bộ sưu tập</a><a href="#orders">Đơn hàng</a></nav>
+    <nav class="main-nav" aria-label="Điều hướng cửa hàng"><a href="#home">Trang chủ</a><a href="#catalog">Bộ sưu tập</a><a href="#orders">Đơn hàng</a><button id="open-search" aria-expanded="false" aria-controls="header-search" aria-label="Tìm kiếm" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg></button></nav>
     <form id="header-search" class="header-search" action="#catalog" method="get" role="search" hidden>
       <label for="header-search-input" class="sr-only">Tìm sản phẩm</label><input id="header-search-input" name="q" type="search" placeholder="Tìm gốm…" autocomplete="off"><button type="submit" aria-label="Tìm kiếm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 4.8 4.8"/></svg></button>
     </form>
@@ -32,7 +37,7 @@
   </div>
 </header>
 <main id="app" class="app-main" tabindex="-1" aria-label="Nội dung chính">
-  <div class="shell initial-loading"><span class="eyebrow">GỐM CHO NGÀY THƯỜNG</span><h1>Gốm cho nhà mình.</h1><p>Đang mở bộ sưu tập…</p><noscript><p class="inline-notice">Vui lòng bật JavaScript rồi tải lại trang.</p></noscript></div>
+  <div class="shell initial-loading"><span class="eyebrow">GỐM CHO NGÀY THƯỜNG</span><h1>Gốm cho nhà mình.</h1><p class="inline-notice">Bản trải nghiệm cần JavaScript. Hãy bật JavaScript rồi tải lại để xem bộ sưu tập và thử giỏ hàng.</p><noscript><style>.header-main,.footer-grid,.skip-link{display:none}</style><img src="./assets/photos/vn-pottery-room.jpg" alt="Gốm mộc trên kệ" width="560"></noscript></div>
 </main>
 <footer class="site-footer">
   <div class="footer-grid shell">
@@ -44,7 +49,8 @@
 </footer>
 <audio id="ambient-audio" preload="none" loop data-src="./assets/audio/nuong-ambient.mp3" hidden></audio>
 <div id="ambient-status" class="sr-only" role="status" aria-live="polite"></div>
-<div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+<div id="toast-stack" role="region" aria-label="Thông báo" class="toast-stack"></div>
+<dialog id="viewer" aria-label="Xem ảnh lớn"><figure><img alt=""><figcaption></figcaption></figure><form method="dialog"><button class="icon-btn" aria-label="Đóng ảnh" autofocus>×</button></form></dialog>
 <dialog id="modal-dialog" class="modal-dialog" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">Xác nhận</h2><button id="modal-close" class="icon-btn modal-close" type="button" aria-label="Đóng hộp thoại">×</button></div><div id="modal-body" class="modal-body"></div></dialog>
 </body>
 </html>

@@ -12,17 +12,18 @@
   <link rel="stylesheet" href="./atelier.css?v=nep1">
   <link rel="stylesheet" href="./nep.css?v=nep1">
   <link rel="stylesheet" href="./operations.css?v=nep1">
-  <script defer src="./demo-data.js?v=nep1"></script>
+  <link rel="stylesheet" href="./account.css?v=account1">
+  <script defer src="./demo-data.js?v=account1"></script>
   <script defer src="./admin.js?v=nep1"></script>
-  <script defer src="./app.js?v=nep1"></script>
-  <script defer src="./ambient.js?v=nep1"></script>
+  <script defer src="./app.js?v=account1"></script>
+  <script defer src="./ambient.js?v=account40"></script>
 </head>
 <body>
 <a class="skip-link" href="#app">Bỏ qua điều hướng</a>
 <header id="site-header" class="site-header">
   <div class="header-main shell">
     <a class="wordmark" href="#home">NƯƠNG<span>GỐM / ĐỜI THƯỜNG</span></a>
-    <nav class="main-nav" aria-label="Điều hướng cửa hàng"><a href="#home">Trang chủ</a><a href="#catalog">Bộ sưu tập</a><a href="#orders">Đơn hàng</a><button id="open-search" aria-expanded="false" aria-controls="header-search" aria-label="Tìm kiếm" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg></button></nav>
+    <nav class="main-nav" aria-label="Điều hướng cửa hàng"><a href="#home">Trang chủ</a><a href="#catalog">Bộ sưu tập</a><a href="#orders">Đơn hàng</a><a id="account-entry" href="#account">Tài khoản</a><button id="open-search" aria-expanded="false" aria-controls="header-search" aria-label="Tìm kiếm" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg></button></nav>
     <form id="header-search" class="header-search" action="#catalog" method="get" role="search" hidden>
       <label for="header-search-input" class="sr-only">Tìm sản phẩm</label><input id="header-search-input" name="q" type="search" placeholder="Tìm gốm…" autocomplete="off"><button type="submit" aria-label="Tìm kiếm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 4.8 4.8"/></svg></button>
     </form>
@@ -42,10 +43,10 @@
 <footer class="site-footer">
   <div class="footer-grid shell">
     <div><a class="wordmark footer-brand" href="#home">NƯƠNG<span>GỐM / ĐỜI THƯỜNG</span></a><p>Gốm cho bữa cơm, chén trà<br>và những góc nhà.</p></div>
-    <div><strong>Khám phá</strong><nav aria-label="Liên kết cuối trang"><a href="#catalog">Bộ sưu tập</a><a href="#cart">Giỏ hàng</a><a href="#orders">Đơn hàng</a></nav></div>
+    <div><strong>Khám phá</strong><nav aria-label="Liên kết cuối trang"><a href="#catalog">Bộ sưu tập</a><a href="#cart">Giỏ hàng</a><a href="#orders">Đơn hàng</a><a href="#account">Tài khoản</a></nav></div>
     <div><strong>Thông tin</strong><nav aria-label="Thông tin NƯƠNG"><a href="#about">Câu chuyện NƯƠNG</a><a href="#guide">Hướng dẫn</a><a href="#admin">Quản trị cửa hàng</a></nav></div>
   </div>
-  <div class="footer-bottom shell"><span>© 2026 NƯƠNG · Gốm đời thường</span><a class="experience-link" href="#about">Bản trải nghiệm</a><span class="ambient-credit">Nhạc nền: <a href="./NGUON-NHAC.md">The Entertainer · Scott Joplin, IE (2007)</a></span></div>
+  <div class="footer-bottom shell"><span>© 2026 NƯƠNG · Gốm đời thường</span><a class="experience-link" href="#about">Dự án trải nghiệm · Không phát sinh giao dịch thực tế</a><span class="ambient-credit">Nhạc nền: <a href="./NGUON-NHAC.md">The Entertainer · Scott Joplin, IE (2007)</a></span></div>
 </footer>
 <audio id="ambient-audio" preload="none" loop data-src="./assets/audio/nuong-ambient.mp3" hidden></audio>
 <div id="ambient-status" class="sr-only" role="status" aria-live="polite"></div>

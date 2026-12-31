@@ -9,7 +9,7 @@
   if(!button||!audio||!live)return;
   const inAdmin=()=>/^#admin(?:[/?]|$)/i.test(location.hash);
   let wanted=false, seq=0, admin=inAdmin(), display='off', manualPlayNotice=false;
-  const TARGET_VOLUME=.25;
+  const TARGET_VOLUME=.40;
   audio.loop=true; audio.volume=TARGET_VOLUME;
 
   function show(state,announce=false){

@@ -3,6 +3,11 @@
 (() => {
   'use strict';
   const KEY='nuong.nep.preview.20261231.v1';
+  const sampleAddresses={local:[{id:'local-home',label:'Nhà mẫu · Nội thành',detail:'Khu dân cư mô phỏng A'},{id:'local-studio',label:'Văn phòng mẫu · Nội thành',detail:'Điểm nhận mô phỏng B'}],regional:[{id:'regional-home',label:'Nhà mẫu · Ngoại vùng',detail:'Khu dân cư mô phỏng C'}],pickup:[{id:'pickup-store',label:'Nhận tại NƯƠNG',detail:'Điểm nhận cửa hàng mẫu'}]};
+  const addresses=delivery=>sampleAddresses[delivery]||sampleAddresses.local;
+  const currentOwner=s=>s.account==='member'?'member':'guest';
+  const chosen=s=>addresses(s.delivery).find(a=>a.id===s.address)||addresses(s.delivery)[0];
+  function normalizeAccount(s){s.account=currentOwner(s);s.address=chosen(s).id;return s;}
   const categories={'':'Tất cả',ly:'Ly & tách',bat:'Chén & bát',dia:'Đĩa','trang-tri':'Bình & trang trí'};
   const raw=[
     ['cup','Ly Sương','ly','01','Nhấp trà, uống nước mỗi ngày','Ly thấp, thành cong','Ø 8 × 8,5 cm · 230 ml','Ly nhỏ vừa tay, cho chén trà đầu ngày hay một ngụm nước mát.',180000,['vn-cup','Ly gốm nhỏ men xanh trên bàn gỗ'],['vn-tea-pour','Rót trà từ ấm gốm vào chén']],
@@ -27,20 +32,20 @@
       variants:glazes.map(([glaze,label,color,extra],j)=>({id:id+'-'+glaze,sku:id+'-'+glaze,glaze,label,color,price:price+extra,
         stock:id==='cup'&&glaze==='sand'?1:id==='plate'&&glaze==='coal'?0:(i+j)%7+3}))
     }));
-    const s={version:1,revision:stamp(),nextOrder:4,products,cart:[],orders:[],coupon:'',delivery:'local',events:[]};
+    const s={version:1,revision:stamp(),nextOrder:4,products,cart:[],orders:[],coupon:'',delivery:'local',account:'guest',address:'local-home',events:[]};
     const sample=[['bowl-sand',1,'reserved','local'],['tallcup-moss',2,'packing','pickup'],['vase-coal',1,'ready','regional']];
     s.orders=sample.map(([sku,qty,status,delivery],i)=>{
       const {p,v}=find(s,sku),subtotal=v.price*qty,shipping=fee(delivery,subtotal);
-      return {id:'N-MAU-'+String(i+1).padStart(4,'0'),created:dayOffset(-i),lines:[line(p,v,qty)],subtotal,discount:0,shipping,delivery_fee:shipping,shipping_discount:0,total:subtotal+shipping,status,payment:'unpaid',coupon:'',delivery,campaign_id:'',campaign_name:'',promoUnits:0,units:0};
+      return {id:'N-MAU-'+String(i+1).padStart(4,'0'),created:dayOffset(-i),lines:[line(p,v,qty)],subtotal,discount:0,shipping,delivery_fee:shipping,shipping_discount:0,total:subtotal+shipping,status,payment:'unpaid',coupon:'',delivery,campaign_id:'',campaign_name:'',promoUnits:0,units:0,owner:'guest',address:addresses(delivery)[0].id};
     });
     return s;
   }
   function valid(s){return s&&s.version===1&&Number.isSafeInteger(s.revision)&&Number.isSafeInteger(s.nextOrder)&&Array.isArray(s.products)&&Array.isArray(s.cart)&&Array.isArray(s.orders)&&Array.isArray(s.events)&&['local','regional','pickup'].includes(s.delivery);}
   function save(s){memory=clone(s);if(persist)try{localStorage.setItem(KEY,JSON.stringify(memory));}catch(e){persist=false;}}
   function load(){
-    if(persist)try{const r=localStorage.getItem(KEY);if(r){const s=JSON.parse(r);if(valid(s)){memory=s;return clone(s);}}else memory=null;}catch(e){persist=false;}
+    if(persist)try{const r=localStorage.getItem(KEY);if(r){const s=JSON.parse(r);if(valid(s)){memory=normalizeAccount(s);return clone(memory);}}else memory=null;}catch(e){persist=false;}
     if(!memory||!valid(memory))save(seed());
-    return clone(memory);
+    return clone(normalizeAccount(memory));
   }
   function find(s,sku){
     for(const p of s.products){const v=p.variants.find(v=>v.sku===sku);if(v)return {p,v};}
@@ -59,7 +64,7 @@
     const plateUsedUnits=active.filter(o=>o.campaign_id==='mamcom').reduce((sum,o)=>sum+o.promoUnits,0);
     return {usedOrders,usedUnits,maxOrders:20,maxUnits:30,perCustomerUsed:usedOrders,remainingOrders:Math.max(0,20-usedOrders),remainingUnits:Math.max(0,30-usedUnits),plateUsedUnits,plateMaxUnits:12,plateRemainingUnits:Math.max(0,12-plateUsedUnits)};
   }
-  function getState(){const s=load();return clone({...s,categories,promo:promo(s)});}
+  function getState(){const s=load();return clone({...s,categories,promo:promo(s),sampleAddresses});}
   function line(p,v,qty){
     const subtotal=qty*v.price;
     return {sku:v.sku,qty,name:p.name,product:p.id,product_id:p.id,glaze:v.glaze,label:v.label,color:v.color,price:v.price,stock:v.stock,status:p.status,category:p.category,image:p.images[0]?.src||'',images:p.images,line_subtotal:subtotal,line_discount:0,line_total:subtotal,total:subtotal,promo_units:0};
@@ -140,14 +145,16 @@
   function setDelivery(delivery){
     const s=load();
     if(!['local','regional','pickup'].includes(delivery))fail('Phương thức giao nhận không hợp lệ.');
-    if(s.delivery!==delivery){s.delivery=delivery;bump(s);}return quoteState(s);
+    if(s.delivery!==delivery){s.delivery=delivery;s.address=addresses(delivery)[0].id;bump(s);}return quoteState(s);
   }
+  function setSampleAddress(id){const s=load();if(!addresses(s.delivery).some(a=>a.id===id))fail('Chọn điểm nhận mẫu hợp lệ.');if(s.address!==id){s.address=id;bump(s);}return quoteState(s);}
+  function setDemoAccount(member){if(typeof member!=='boolean')fail('Trạng thái trải nghiệm không hợp lệ.');const s=load(),next=member?'member':'guest';if(s.account!==next){s.account=next;bump(s);}return getState();}
   function createOrder(revision,confirm=false){
     const s=load();
     if(confirm!==true)fail('Cần xác nhận đặt đơn thử.');
     if(revision===undefined||revision===null)fail('Vui lòng kiểm tra lại giỏ trước khi đặt đơn.');
     const prior=s.orders.find(o=>o.quoteRevision!==undefined&&String(o.quoteRevision)===String(revision));
-    if(prior)return clone(prior);
+    if(prior){if((prior.owner||'guest')!==currentOwner(s))fail('Đơn đã thuộc phiên trải nghiệm khác.');return clone(prior);}
     checkRevision(s,revision);
     const q=quoteState(s);
     if(!q.valid)fail(q.errors.join(' '));
@@ -155,7 +162,7 @@
     for(const l of q.lines){const {p,v}=find(s,l.sku);ensureActive(p);checkStock(v,l.qty);}
     const id='N-MAU-'+String(s.nextOrder++).padStart(4,'0');
     for(const l of q.lines)find(s,l.sku).v.stock-=l.qty;
-    const o={...q,id,coupon:q.campaign_id==='nhaminh'?q.coupon:'',coupon_message:'',created:now(),status:'reserved',payment:'unpaid',quoteRevision:s.revision};
+    const o={...q,id,coupon:q.campaign_id==='nhaminh'?q.coupon:'',coupon_message:'',created:now(),status:'reserved',payment:'unpaid',owner:currentOwner(s),address:chosen(s).id,quoteRevision:s.revision};
     s.orders.unshift(o);s.cart=[];s.coupon='';
     event(s,'order',id,'Ghi nhận đơn thử; chưa thu tiền.');bump(s);return clone(o);
   }
@@ -198,5 +205,5 @@
     o.status=status;event(s,'order',id,status==='packing'?'Đang chuẩn bị đơn mẫu.':'Đơn mẫu sẵn sàng.');bump(s);return clone(o);
   }
   function reset(revision){const previous=load();checkRevision(previous,revision);const old=previous.revision,s=seed();s.revision=Math.max(old+1,s.revision);save(s);return getState();}
-  window.NuongDemo=Object.freeze({storageKey:KEY,getState,quote,addToCart,addCart:addToCart,updateCart,removeFromCart,removeCart:removeFromCart,applyCoupon,setCoupon:applyCoupon,setDelivery,createOrder,updateStock,updatePrice,updateProductStatus,cancelOrder,updateOrderStatus,reset,storageAvailable:()=>persist});
+  window.NuongDemo=Object.freeze({storageKey:KEY,getState,quote,addToCart,addCart:addToCart,updateCart,removeFromCart,removeCart:removeFromCart,applyCoupon,setCoupon:applyCoupon,setDelivery,setSampleAddress,setDemoAccount,createOrder,updateStock,updatePrice,updateProductStatus,cancelOrder,updateOrderStatus,reset,storageAvailable:()=>persist});
 })();
